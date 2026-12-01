@@ -540,7 +540,7 @@ export default function NenmatsuContent() {
     const mail = (
       <label
         className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border cursor-pointer whitespace-nowrap ${company.digest ? 'border-blue-400 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-400'}`}
-        title="チェックすると、提出状況のまとめメール（11/15〜12/15の毎朝7時ごろ・新しい提出があった日だけ）にこの会社を載せます"
+        title="チェックすると、提出状況のまとめメール（11/15〜12/20の毎朝7時ごろ・新しい提出があった日だけ）にこの会社を載せます"
       >
         <input
           type="checkbox"
@@ -753,7 +753,7 @@ export default function NenmatsuContent() {
                   <th className="text-left px-3 py-2 font-semibold">会社名</th>
                   <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">従業員 / 提出</th>
                   <th className="text-left px-3 py-2 font-semibold">提出期限</th>
-                  <th className="px-2 py-2 font-semibold whitespace-nowrap" title="チェックした会社を、提出状況のまとめメール（毎朝7時ごろ・11/15〜12/15）に載せます">✉️ メール</th>
+                  <th className="px-2 py-2 font-semibold whitespace-nowrap" title="チェックした会社を、提出状況のまとめメール（毎朝7時ごろ・11/15〜12/20）に載せます">✉️ メール</th>
                   <th className="text-right px-3 py-2 font-semibold">操作</th>
                 </tr>
               </thead>

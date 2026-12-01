@@ -201,7 +201,7 @@ export async function setCompanyDeadline(yearId: string, clientId: string, deadl
   }
 }
 
-/** 提出状況のまとめメールに載せるか（毎朝7時・11/15〜12/15。1社も選ばれていなければ全社を載せる） */
+/** 提出状況のまとめメールに載せるか（毎朝7時・11/15〜12/20。1社も選ばれていなければ全社を載せる） */
 export async function setCompanyDigest(yearId: string, clientId: string, on: boolean): Promise<void> {
   const { db, ref, update } = await dbfns()
   await update(ref(db, await modulePath(NENMATSU_KEY, yearId, 'companies', clientId)), { digest: on || null })

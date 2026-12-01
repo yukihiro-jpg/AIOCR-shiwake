@@ -1,7 +1,7 @@
 // 年調データ受信：提出状況のまとめメール（1日1回・GitHub Actions から実行）
 //
 // 仕組み
-//   .github/workflows/nenmatsu-digest.yml が毎朝7時ごろ（11/15〜12/15のみ）これを動かす
+//   .github/workflows/nenmatsu-digest.yml が毎朝7時ごろ（11/15〜12/20のみ）これを動かす
 //   → Firebase の管理者キー（アップロード通知メールと同じ FIREBASE_SERVICE_ACCOUNT）で
 //     登録会社・名簿・提出記録を読み、会社ごとの「N人中M人提出（昨日から +K人）」を数える
 //   → 前日から新しい提出があったときだけ、Gmail（GMAIL_USER / GMAIL_PASS）で1通送る
@@ -23,10 +23,10 @@ export function jstParts(now) {
   return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }
 }
 
-/** 送る期間（11/15〜12/15・日本時間）か */
+/** 送る期間（11/15〜12/20・日本時間）か */
 export function inSeason(now) {
   const { m, d } = jstParts(now)
-  return (m === 11 && d >= 15) || (m === 12 && d <= 15)
+  return (m === 11 && d >= 15) || (m === 12 && d <= 20)
 }
 
 /** 会社コードを数字として比較（コード未入力は最後） */
@@ -91,7 +91,7 @@ export function buildMail(s, now) {
     '',
     ...(s.unpicked ? ['※ メールに載せる会社が選ばれていないため全社を表示しています（年調データ受信の「メール」欄で選べます）。'] : []),
     '★＝昨日7時以降に新しい提出があった会社',
-    '※ 新しい提出があった日だけ届きます（11/15〜12/15）。提出内容は「年調データ受信」の画面でご確認ください。',
+    '※ 新しい提出があった日だけ届きます（11/15〜12/20）。提出内容は「年調データ受信」の画面でご確認ください。',
   )
   return { subject, text: lines.join('\n') }
 }
@@ -102,7 +102,7 @@ async function main() {
   const now = Date.now()
   const force = process.env.FORCE === 'true'
   if (!inSeason(now) && !force) {
-    console.log('送信期間（11/15〜12/15）外のため送りません。')
+    console.log('送信期間（11/15〜12/20）外のため送りません。')
     return
   }
   const need = (k) => {
