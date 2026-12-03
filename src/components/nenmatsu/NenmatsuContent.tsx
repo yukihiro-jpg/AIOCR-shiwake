@@ -1279,10 +1279,11 @@ function CompanyDetail({
   const [subs, setSubs] = useState<Record<string, SubmissionRecord>>({})
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
-  const [files, setFiles] = useState<{ emp: string; items: { name: string; url: string }[] } | null>(
+  // 開いた従業員の行のすぐ下に出す（empId で行を特定する）
+  const [files, setFiles] = useState<{ empId: string; emp: string; items: { name: string; url: string }[] } | null>(
     null,
   )
-  const [declView, setDeclView] = useState<{ name: string; decl: Declaration } | null>(null)
+  const [declView, setDeclView] = useState<{ empId: string; name: string; decl: Declaration } | null>(null)
   /** 提出取消の確認ダイアログ（「取消」と入力したときだけ実行できる） */
   const [cancelAsk, setCancelAsk] = useState<NenmatsuEmployee | null>(null)
   const [cancelInput, setCancelInput] = useState('')
@@ -1352,9 +1353,11 @@ function CompanyDetail({
   }
 
   async function viewFiles(emp: NenmatsuEmployee) {
+    // 同じ人のボタンをもう一度押したら閉じる
+    if (files?.empId === emp.id) { setFiles(null); return }
     try {
       const items = await listEmployeeFiles(yearId, company.clientId, emp.id)
-      setFiles({ emp: `${emp.lastName} ${emp.firstName}`, items })
+      setFiles({ empId: emp.id, emp: `${emp.lastName} ${emp.firstName}`, items })
     } catch (e) {
       alert('ファイルの取得に失敗しました：' + (e instanceof Error ? e.message : ''))
     }
@@ -1590,8 +1593,11 @@ function CompanyDetail({
           <tbody>
             {displayEmployees.map((e) => {
               const rec = subs[e.id]
+              const showDecl = declView?.empId === e.id
+              const showFiles = files?.empId === e.id
               return (
-                <tr key={e.id} className="border-t border-gray-100">
+                <Fragment key={e.id}>
+                <tr className="border-t border-gray-100">
                   <td className="px-3 py-2 text-gray-800 whitespace-nowrap">
                     {e.lastName} {e.firstName}
                     {e.isNewHire && (
@@ -1633,7 +1639,7 @@ function CompanyDetail({
                         <>
                           <button
                             onClick={() =>
-                              setDeclView({ name: `${e.lastName} ${e.firstName}`, decl: rec.declaration! })
+                              setDeclView(declView?.empId === e.id ? null : { empId: e.id, name: `${e.lastName} ${e.firstName}`, decl: rec.declaration! })
                             }
                             className="px-3 py-1 text-xs border border-gray-300 rounded hover:bg-gray-50 whitespace-nowrap"
                           >
@@ -1679,57 +1685,65 @@ function CompanyDetail({
                     </span>
                   </td>
                 </tr>
+                {/* マル扶・控除証明書はその人の行のすぐ下に開く（一番下に出すと、誰の分か見失うため） */}
+                {showDecl && declView && (
+                  <tr className="bg-indigo-50/40">
+                    <td colSpan={DOC_COLS.length + 2} className="px-3">
+                      <div className="py-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="font-semibold text-sm text-gray-800">{declView.name} 様 の申告内容</h3>
+                          <button onClick={() => setDeclView(null)} className="text-xs text-gray-500">
+                            閉じる
+                          </button>
+                        </div>
+                        <DeclarationView decl={declView.decl} fyGregorian={fyGregorian} />
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {showFiles && files && (
+                  <tr className="bg-gray-50">
+                    <td colSpan={DOC_COLS.length + 2} className="px-3">
+                      <div className="py-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="font-semibold text-sm text-gray-800">{files.emp} 様 のファイル</h3>
+                          <button onClick={() => setFiles(null)} className="text-xs text-gray-500">
+                            閉じる
+                          </button>
+                        </div>
+                        {files.items.length === 0 ? (
+                          <p className="text-sm text-gray-500">ファイルがありません。</p>
+                        ) : (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {files.items.map((f) => (
+                              <div key={f.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={f.url} alt={f.name} className="w-full h-32 object-cover bg-gray-50" />
+                                <div className="flex items-center justify-between px-2 py-1.5 text-[11px]">
+                                  <span className="truncate">{f.name}</span>
+                                  <a
+                                    href={f.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={f.name}
+                                    className="text-blue-600 shrink-0 ml-1"
+                                  >
+                                    DL
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
           </tbody>
         </table>
-        </div>
-      )}
-
-      {files && (
-        <div className="mt-4 border-t border-gray-200 pt-3">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-sm text-gray-800">{files.emp} 様 のファイル</h3>
-            <button onClick={() => setFiles(null)} className="text-xs text-gray-500">
-              閉じる
-            </button>
-          </div>
-          {files.items.length === 0 ? (
-            <p className="text-sm text-gray-500">ファイルがありません。</p>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {files.items.map((f) => (
-                <div key={f.name} className="border border-gray-200 rounded-lg overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={f.url} alt={f.name} className="w-full h-32 object-cover bg-gray-50" />
-                  <div className="flex items-center justify-between px-2 py-1.5 text-[11px]">
-                    <span className="truncate">{f.name}</span>
-                    <a
-                      href={f.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download={f.name}
-                      className="text-blue-600 shrink-0 ml-1"
-                    >
-                      DL
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {declView && (
-        <div className="mt-4 border-t border-gray-200 pt-3">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-sm text-gray-800">{declView.name} 様 の申告内容</h3>
-            <button onClick={() => setDeclView(null)} className="text-xs text-gray-500">
-              閉じる
-            </button>
-          </div>
-          <DeclarationView decl={declView.decl} fyGregorian={fyGregorian} />
         </div>
       )}
 
