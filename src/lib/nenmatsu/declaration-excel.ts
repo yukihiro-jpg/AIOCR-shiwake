@@ -5,6 +5,7 @@
 // 列は COLS のキーで指定する（列を足したときに番号のずれで別の列を塗らないため）。
 
 import type { Declaration } from './declaration'
+import { warekiOf } from './confirm-sheet'
 import { spouseCategory, dependentCategory, numYen, normalizeDeclaration } from './declaration'
 import { diffDeclaration, changesByTarget, emptyBaseline, CHANGE_MARK, CHANGE_LABEL,
   type Baseline, type Change } from './declaration-diff'
@@ -45,7 +46,7 @@ const COLS: { key: ColKey; header: string; width: number; align: Align; wrap?: b
   { key: 'name', header: '氏名', width: 16, align: 'left' },
   { key: 'kana', header: 'フリガナ', width: 16, align: 'left' },
   { key: 'relation', header: '続柄', width: 10, align: 'left' },
-  { key: 'birth', header: '生年月日', width: 12, align: 'center' },
+  { key: 'birth', header: '生年月日', width: 18, align: 'center' },
   { key: 'income', header: '年収（円）', width: 12, align: 'right' },
   { key: 'disability', header: '障害者区分', width: 15, align: 'center' },
   { key: 'widow', header: '寡婦・ひとり親', width: 15, align: 'center' },
@@ -135,7 +136,7 @@ export async function buildDeclarationExcelBlob(
     const d = normalizeDeclaration(ent.decl) || ent.decl
     // 変更前と突き合わせる。変更前が無い（本年入社など）ときは全項目を新規として扱う
     const base = ent.baseline || (ent.isNewHire || d.isNewHire ? emptyBaseline() : null)
-    const changes = base ? diffDeclaration(base, d) : []
+    const changes = (base ? diffDeclaration(base, d) : []).map(warekiChange)
     if (base) allChanges.push({ entry: ent, changes })
     const byTarget = changesByTarget(changes)
     const memo: string[] = []
@@ -168,7 +169,7 @@ export async function buildDeclarationExcelBlob(
       name: `${d.lastName} ${d.firstName}`.trim() || ent.employeeName,
       kana: `${d.kanaLast} ${d.kanaFirst}`.trim(),
       relation: '—',
-      birth: d.birth || '',
+      birth: d.birth ? warekiOf(d.birth) : '',
       income: null,
       disability: d.selfDisability === '非該当' ? '' : d.selfDisability,
       widow: d.widow === '非該当' ? '' : d.widow,
@@ -192,7 +193,7 @@ export async function buildDeclarationExcelBlob(
       const r = ws.addRow(rowArray({
         tag: '└ 配偶者',
         name: d.spouse.name, kana: d.spouse.kana, relation: '配偶者',
-        birth: d.spouse.birth || '',
+        birth: d.spouse.birth ? warekiOf(d.spouse.birth) : '',
         income: d.spouse.income ? numYen(d.spouse.income) : null,
         category: spouseCategory(d.spouse),
         memo: `${`${d.lastName} ${d.firstName}`.trim() || ent.employeeName} の配偶者`,
@@ -206,7 +207,7 @@ export async function buildDeclarationExcelBlob(
       const r = ws.addRow(rowArray({
         tag: `└ 扶養${i + 1}`,
         name: dep.name, kana: dep.kana, relation: dep.relation || '',
-        birth: dep.birth || '',
+        birth: dep.birth ? warekiOf(dep.birth) : '',
         income: dep.income ? numYen(dep.income) : null,
         disability: dep.disability === '非該当' ? '' : dep.disability,
         together: dep.liveTogether ? '同居' : '別居',
@@ -253,6 +254,15 @@ export async function buildDeclarationExcelBlob(
 
   const buf = await wb.xlsx.writeBuffer()
   return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+}
+
+/** 生年月日などの日付（YYYY-MM-DD）を和暦に（変更点の変更前・変更後の文字列にも入っているため） */
+const ISO_DATE = /\d{4}-\d{1,2}-\d{1,2}/g
+function wareki(s: string): string {
+  return s ? s.replace(ISO_DATE, (m) => warekiOf(m)) : s
+}
+function warekiChange(c: Change): Change {
+  return { ...c, before: wareki(c.before), after: wareki(c.after) }
 }
 
 /** 修正されたセルを黄色に、新しく追加された行を緑にする。
