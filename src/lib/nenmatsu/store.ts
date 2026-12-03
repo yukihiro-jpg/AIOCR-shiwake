@@ -33,7 +33,16 @@ export interface NenmatsuEmployee {
   birthRaw: string // CSVの生の値
   address?: string // 住所（取込内容確認用）
   rawCells?: string[] // CSVの行データ（列番号で内容を確認するため）
+  /** CSVの何行目だったか（0始まり）。事務所側のマル扶Excelを会計ソフトと同じ並びで出すため。
+   *  公開名簿（従業員のスマホ）には載せない＝スマホの並びはフリガナ順のまま */
+  csvOrder?: number
   isNewHire?: boolean
+}
+
+/** CSVの並び順（マル扶Excel用）。csvOrder の無い取込（この項目を足す前の取込）は社員コードの数字順で代用する */
+export function byCsvOrder(a: NenmatsuEmployee, b: NenmatsuEmployee): number {
+  if (a.csvOrder != null && b.csvOrder != null) return a.csvOrder - b.csvOrder
+  return String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true })
 }
 
 /** 公開名簿（従業員ページが読む）に載せる最小限の情報。

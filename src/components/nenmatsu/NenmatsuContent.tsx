@@ -12,6 +12,7 @@ import {
   republishRosters,
   processNenmatsuPurgeQueue,
   saveEmployees,
+  byCsvOrder,
   loadEmployees,
   loadSubmissions,
   countSubmissions,
@@ -1431,7 +1432,10 @@ function CompanyDetail({
 
   /** 申告内容のExcel出力。emp指定時はその1名、未指定は提出済み全員 */
   async function downloadDeclarations(one?: NenmatsuEmployee) {
-    const targets = (one ? [one] : displayEmployees)
+    // 一括のときはCSVを取り込んだときの並び（会計ソフトの社員順）で出す。本年入社（名簿に無い人）は最後。
+    // 画面とスマホの並びはフリガナ順のまま
+    const ordered = one ? [one] : [...employees].sort(byCsvOrder).concat(newHires)
+    const targets = ordered
       .map((e) => ({ e, rec: subs[e.id] }))
       .filter((x) => x.rec?.declaration)
     if (!targets.length) {

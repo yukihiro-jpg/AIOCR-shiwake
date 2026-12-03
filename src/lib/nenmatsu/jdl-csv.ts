@@ -90,6 +90,7 @@ export function parseJdlCsv(text: string): JdlParseResult {
       birth: normalizeBirth(birthRaw),
       address: addr,
       rawCells: cells.map((x) => jtrim(x || '')),
+      csvOrder: employees.length, // 並べ替える前のCSVの順（マル扶Excelで使う）
     })
   }
   // フリガナ順で並べ替え

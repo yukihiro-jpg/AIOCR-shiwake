@@ -116,6 +116,8 @@
   **⚠要確認**（ChangeKind `review`・橙）: 会社の登録（CSV）基準で `CSV_SELF_PREFILL_SINCE`（2026/10/20まで）に提出された分は、
   本人の状態・世帯主・配偶者（別列）・甲乙・扶養親族の障害が当時の画面に出ていなかった。会社の登録にあるのに空欄なら
   「削除／修正」ではなく「⚠要確認（提出時の画面に表示されていませんでした）」と出す（`Baseline.legacyCsv`）
+- 年調の**マル扶Excelの一括出力はCSVの並び順**（`csvOrder`＝CSV取込時の行順・`byCsvOrder`）。本年入社は最後。
+  事務所の画面とスマホの名簿はフリガナ順のまま（csvOrder は公開名簿に載せない）。csvOrder の無い古い取込は社員コードの数字順で代用
 - 年調の**提出状況まとめメール**（`tools/nenmatsu-digest/digest.mjs`＋`.github/workflows/nenmatsu-digest.yml`）:
   11/15〜12/20 の毎朝7時ごろ（UTC 21:50起動）、前日から新しい提出があった日だけ会社ごとの「N人中M人提出（昨日から +K人）」を1通送る。
   Firebaseの管理者キー（アップロード通知メールと共通の Secrets: FIREBASE_SERVICE_ACCOUNT・GMAIL_USER/PASS・NOTIFY_TO、
