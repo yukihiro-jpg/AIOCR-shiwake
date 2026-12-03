@@ -81,7 +81,7 @@ exports.notifyScanUpload = onValueCreated(
       '※ 本文の内容は自動生成です。ファイルは「書類スキャン受信」の画面でご確認ください。',
     ].filter((l) => l !== '')
 
-    const sendMail = async () => {
+    const sendMail = async (text) => {
       const transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user: GMAIL_USER.value(), pass: GMAIL_PASS.value() },
@@ -90,17 +90,55 @@ exports.notifyScanUpload = onValueCreated(
         from: `書類スキャン受信 <${GMAIL_USER.value()}>`,
         to: NOTIFY_TO.value(),
         subject,
-        text: lines.join('\n'),
+        text,
       })
     }
+
+    // ドライブへの自動保存を登録してある顧問先は、保存を先に行い、保存したファイルとフォルダのURLをメールに載せる。
+    // 大きなファイルで保存が長引いてもメールが遅れすぎないよう、待つのは MAIL_WAIT_MS まで（保存はその後も続ける）
+    const useDrive = kind === 'files' || kind === 'batch'
+    let cfg = null
+    if (useDrive) { try { cfg = (await db.ref(`scan-public/${token}/driveAuto`).get()).val() } catch (e) { /* ignore */ } }
+    const opts = { saved: [] }
+    const drive = useDrive ? autoSaveToDrive(token, opts).catch(() => {}) : Promise.resolve()
+    let timedOut = false
+    if (cfg && cfg.folderId) {
+      await Promise.race([drive, sleep(MAIL_WAIT_MS).then(() => { timedOut = true })])
+    }
+    const text = [...lines.slice(0, -1), ...driveLines(cfg, opts, timedOut), '', lines[lines.length - 1]].join('\n')
     // メールとドライブ保存は互いに影響させない（片方が失敗してももう片方は行う）
-    const [mail] = await Promise.allSettled([
-      sendMail(),
-      kind === 'files' || kind === 'batch' ? autoSaveToDrive(token) : Promise.resolve(),
-    ])
+    const [mail] = await Promise.allSettled([sendMail(text), drive])
     if (mail.status === 'rejected') throw mail.reason
   },
 )
+
+const MAIL_WAIT_MS = 120 * 1000
+const MAX_LINKED_FILES = 20
+const fileUrl = (id) => `https://drive.google.com/file/d/${id}/view`
+const folderUrl = (id) => `https://drive.google.com/drive/folders/${id}`
+
+/** 通知メールに載せる、ドライブに保存したファイルとフォルダのURL（自動保存を登録していない顧問先は何も載せない） */
+function driveLines(cfg, opts, timedOut) {
+  if (!cfg || !cfg.folderId) return []
+  const out = ['']
+  const saved = opts.saved.filter((x) => x.fileId)
+  if (saved.length) {
+    out.push('▼ Googleドライブに保存したファイル')
+    for (const x of saved.slice(0, MAX_LINKED_FILES)) out.push(`・${x.name}`, `  ${fileUrl(x.fileId)}`)
+    if (saved.length > MAX_LINKED_FILES) out.push(`（ほか ${saved.length - MAX_LINKED_FILES}件は下のフォルダでご確認ください）`)
+    out.push('')
+    const folders = [...new Set(saved.map((x) => x.folderId).filter(Boolean))]
+    out.push('▼ 保存先フォルダ')
+    for (const id of folders) out.push(`  ${folderUrl(id)}`)
+  } else {
+    // まだ保存が終わっていない／別の処理が保存中／失敗した場合は、登録してある保存先フォルダだけ載せる
+    out.push(opts.failed
+      ? '▼ Googleドライブへの自動保存に失敗しました（「書類スキャン受信」の「📁 Drive自動保存」でご確認ください）'
+      : timedOut ? '▼ Googleドライブへ保存中です（数分後に下のフォルダに入ります）' : '▼ Googleドライブの保存先フォルダ')
+    out.push(`  ${folderUrl(cfg.folderId)}`)
+  }
+  return out
+}
 
 // ============================================================
 // Googleドライブへの自動保存
@@ -215,7 +253,7 @@ async function ensureFolder(tok, parentId, name, cache) {
 async function uploadFile(tok, parentId, name, buf, mime) {
   const type = mime || 'application/octet-stream'
   // 送信の途中で混雑エラーになったら、送信の受付からやり直す（受付だけ済んだ分はドライブに残らない）
-  await withRetry(async () => {
+  const res = await withRetry(async () => {
     const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', {
       method: 'POST',
       headers: {
@@ -229,6 +267,8 @@ async function uploadFile(tok, parentId, name, buf, mime) {
     if (!r.ok) return r
     return fetch(r.headers.get('location'), { method: 'PUT', headers: { 'Content-Type': type }, body: buf })
   })
+  // 作ったファイルのID（通知メールにドライブのURLを載せるため）。読めなくても保存自体は済んでいる
+  try { return JSON.parse(await res.text()).id || '' } catch { return '' }
 }
 
 /** 二重保存を防ぐ印（同時に2つの関数が動いても片方だけが保存する） */
@@ -304,7 +344,8 @@ async function autoSaveToDrive(token, opts = {}) {
       try {
         const parent = await parentOf(f)
         const [buf] = await bucket.file(f.path).download()
-        await uploadFile(tok, parent, safeName(f.name) || 'file', buf, f.mimeType)
+        const fileId = await uploadFile(tok, parent, safeName(f.name) || 'file', buf, f.mimeType)
+        if (opts.saved) opts.saved.push({ name: f.name || 'file', fileId, folderId: parent })
         await db.ref(`${base}/files/${f.id}`).update({ driveSavedAt: new Date().toISOString(), driveAutoAt: null })
         count++
       } catch (e) {
@@ -324,7 +365,8 @@ async function autoSaveToDrive(token, opts = {}) {
         const head = [safeName(b.docType) || '書類', b.bankName ? safeName(b.bankName) : '', jstStamp(b.submittedAt)].filter(Boolean).join('_')
         for (let i = 0; i < b.paths.length; i++) {
           const [buf] = await bucket.file(b.paths[i]).download()
-          await uploadFile(tok, parent, `${head}_${i + 1}.jpg`, buf, 'image/jpeg')
+          const fileId = await uploadFile(tok, parent, `${head}_${i + 1}.jpg`, buf, 'image/jpeg')
+          if (opts.saved) opts.saved.push({ name: `${head}_${i + 1}.jpg`, fileId, folderId: parent })
         }
         await db.ref(`${base}/batches/${b.id}`).update({ driveSavedAt: new Date().toISOString(), driveAutoAt: null })
         count++
@@ -397,6 +439,7 @@ async function autoSaveToDrive(token, opts = {}) {
     }
   } catch (e) {
     console.error('driveAuto failed', e && e.message)
+    if (opts.saved) opts.failed = true
     await statusRef.update({
       checkedAt: new Date().toISOString(), ok: false, saEmail: email || null,
       error: (e && e.message) || 'ドライブへの保存に失敗しました',

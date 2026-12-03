@@ -161,6 +161,9 @@
   「一括保存」（`requestDriveFullExport`・`driveAuto/full`）は Drive済も含む全ファイルを、同名・同サイズがあれば省いて保存し、7分ごとに区切って `req` で自分を呼び直して続ける。アップロード通知（notify）のたびと `driveAuto/req` の書き込み時に未保存分をまとめて保存して `driveSavedAt` を付ける。
   鍵は Secret `DRIVE_SA_KEY`（＝FIREBASE_SERVICE_ACCOUNT。deploy-functions が反映）。**保存先は共有ドライブのフォルダのみ**
   （サービスアカウントはマイドライブの容量を持たない）。二重保存は `driveAutoAt` のトランザクションで防ぐ。設定手順は docs/upload-notify-setup.md
+  **アップロード通知メールにドライブのURLを載せる**（`driveLines`）: 自動保存を登録してある顧問先は、通知のときに保存を先に行い
+  保存したファイル（最大20件）と保存先フォルダのURLを本文に付ける。待つのは最大2分（`MAIL_WAIT_MS`）で、間に合わない・別の実行が保存中・
+  失敗したときは登録した保存先フォルダのURLだけ載せる。自動保存を登録していない顧問先は従来どおりURLなし
 - Drive連携は GIS(OAuth) のブラウザ直叩き（`src/lib/google-drive.ts`＋`src/core/ui/DriveSaveDialog.tsx`）。
   クライアントIDは共通設定の `localStorage['suite-google-client-id']`（端末ローカル・同期しない）。
 
