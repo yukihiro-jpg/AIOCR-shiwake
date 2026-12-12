@@ -1651,7 +1651,7 @@ function nofuParsePages(pages){
       :(/納付税額確認書|納付税額書/.test(all)?'summary':null));
     if(!kind) return;
     // 列位置（年間税額・予定/中間納付額・申告納付額・相殺後納付額）をヘッダ行から特定
-    let colA=null,colM=null,colP=null,colS=null;
+    let colA=null,colM=null,colP=null,colS=null,colD=null;
     pg.lines.forEach(l=>{ if(colA!=null) return;
       const hasA=l.labels.find(x=>nofuNorm(x.s).indexOf('年間税額')>=0);
       const hasM=l.labels.find(x=>nofuNorm(x.s).indexOf('予定・中間納付額')>=0||nofuNorm(x.s).indexOf('中間納付額')>=0);
@@ -1659,7 +1659,9 @@ function nofuParsePages(pages){
         const hasP=l.labels.find(x=>nofuNorm(x.s).indexOf('申告納付額')>=0);
         colP=hasP?hasP.r:null;
         const hasS=l.labels.find(x=>nofuNorm(x.s).indexOf('相殺後納付額')>=0);
-        colS=hasS?hasS.r:null; } });
+        colS=hasS?hasS.r:null;
+        const hasD=l.labels.find(x=>nofuNorm(x.s).indexOf('差引納付額')>=0);
+        colD=hasD?hasD.r:null; } });
     const at=(l,col)=>{ if(col==null||!l.cells.length) return null;
       let best=null; l.cells.forEach(c=>{ const d=Math.abs(c.r-col); if(best==null||d<best.d)best={d,v:c.v}; });
       return (best&&best.d<=pg.tol)?best.v:null; };
@@ -1670,12 +1672,19 @@ function nofuParsePages(pages){
     //   相殺後は △2,876,369 なので「還付 2,876,369・納付 0」になる。
     //   隣の差引納付額の列（約60pt隣）を拾わないよう、この列だけは許容幅を狭くして見る。
     //   相殺後納付額の列が無い様式・その行に値が無いときは、従来どおり申告納付額の二段（納付と還付を別々）で取る。
-    //   ただし相殺後納付額の欄そのものが二段（△と正の両方）のときは、相殺できなかった（国税の還付と地方税の納付など
-    //   納付先が違う）という意味なので、足し合わせず納付と還付を別々に取る。
-    //   例：小計の相殺後が 還付△167／納付82,000 → 「納付 82,000・還付 167」（足して81,833にしない）。
-    const netAt=l=>{ if(colS==null) return null; const tolS=Math.min(pg.tol,25);
-      const vs=l.cells.filter(c=>Math.abs(c.r-colS)<=tolS).map(c=>c.v); if(!vs.length) return null;
-      let pay=0,ref=0; vs.forEach(v=>{ if(v<0) ref+=-v; else pay+=v; }); return {pay,ref}; };
+    //   ただし相殺後納付額の欄そのものが二段（△と正の両方）のときは、相殺しきれず納付と還付が両方残る＝
+    //   顧問先は納付書どおりに納め、還付は後で別に振り込まれる。このときは相殺前の「差引納付額」の二段で
+    //   納付と還付を別々に取る（相殺後の二段は、県民税・市民税の中だけで法人税割の還付を均等割から差し引いた
+    //   途中の数字で、納付書の金額と合わない）。差引納付額の列が無い様式だけ相殺後の二段をそのまま使う。
+    //   例：小計の差引が 還付△200,000／納付40,000、相殺後が 還付△185,000／納付25,000
+    //     → 「納付 40,000・還付 200,000」（相殺後の 25,000 を拾って納付額が少なく出ていた不具合の修正）
+    const near=(l,col)=>{ const tolS=Math.min(pg.tol,25); return l.cells.filter(c=>Math.abs(c.r-col)<=tolS).map(c=>c.v); };
+    const split=vs=>{ let pay=0,ref=0; vs.forEach(v=>{ if(v<0) ref+=-v; else pay+=v; }); return {pay,ref}; };
+    const netAt=l=>{ if(colS==null) return null;
+      const vs=near(l,colS); if(!vs.length) return null;
+      const both=vs.some(v=>v<0)&&vs.some(v=>v>0);
+      if(both&&colD!=null){ const ds=near(l,colD); if(ds.some(v=>v<0)&&ds.some(v=>v>0)) return split(ds); }
+      return split(vs); };
     const payRef=l=>{ const n=netAt(l); if(n) return n;
       const vs=allAt(l,colP); if(!vs.length) return null;
       let pay=0,ref=0; vs.forEach(v=>{ if(v<0) ref+=-v; else pay+=v; }); return {pay,ref}; };
