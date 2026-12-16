@@ -122,13 +122,28 @@ async function main() {
   let tokAt = 0
   const get = async (segs, shallow = false) => {
     if (!tok.access_token || Date.now() - tokAt > 30 * 60 * 1000) {
-      tok = await app.options.credential.getAccessToken()
+      for (let i = 0; ; i++) {
+        try { tok = await app.options.credential.getAccessToken(); break } catch (e) {
+          if (i >= 4) throw e
+          await new Promise((r) => setTimeout(r, 2000 * 2 ** i))
+        }
+      }
       tokAt = Date.now()
     }
     const path = segs.map(encodeURIComponent).join('/')
-    const res = await fetch(`${dbUrl}/${path}.json${shallow ? '?shallow=true' : ''}`, {
-      headers: { Authorization: `Bearer ${tok.access_token}` },
-    })
+    // 通信の瞬断（fetch failed）や混雑（5xx・429）は少し待ってやり直す。1回の瞬断で朝のメールが止まらないように
+    let res = null
+    for (let i = 0; ; i++) {
+      try {
+        res = await fetch(`${dbUrl}/${path}.json${shallow ? '?shallow=true' : ''}`, {
+          headers: { Authorization: `Bearer ${tok.access_token}` },
+        })
+        if (res.ok || !(res.status >= 500 || res.status === 429) || i >= 4) break
+      } catch (e) {
+        if (i >= 4) throw e
+      }
+      await new Promise((r) => setTimeout(r, 2000 * 2 ** i))
+    }
     // 応答本文はログに出さない（データが含まれうるため）
     if (!res.ok) throw new Error(`データの読み取りに失敗しました（HTTP ${res.status}）`)
     return res.json()
