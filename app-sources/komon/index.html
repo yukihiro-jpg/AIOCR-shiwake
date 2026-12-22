@@ -710,7 +710,7 @@
       <div style="display:flex;gap:16px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_zip" style="width:auto"> 郵便番号</label>
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_addr" style="width:auto"> 住所</label>
-        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_name" style="width:auto"> 顧問先名（御中）</label>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_name" style="width:auto"> 顧問先名（法人は御中・個人は様）</label>
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_rep" style="width:auto"> 代表者氏名（様）</label>
       </div>
       <label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="dt_env" style="width:auto"> 窓付き封筒（長3）に合わせて宛名を下げる</label>
@@ -3111,9 +3111,12 @@ function buildDocHtml(t,c){ const tpl=data.docTemplate||{}; const af=tpl.addr||{
   let addr='';
   if(af.zip&&c.zip)addr+=`<div style="font-size:14px;letter-spacing:1px;line-height:1.4">〒${esc(c.zip)}</div>`;
   if(af.addr&&c.addr)addr+=`<div style="font-size:14px;margin-top:1mm;line-height:1.45">${esc(c.addr)}</div>`;
-  // 宛名：代表者名を表示するときは「法人名＋代表者氏名 様」、法人名のみのときは「法人名 御中」
-  const showRep=af.rep&&c.rep;
-  if(af.name&&c.name)addr+=`<div style="font-size:19px;font-weight:700;margin-top:2.5mm;line-height:1.35">${esc(c.name)}${showRep?'':'　御中'}</div>`;
+  // 宛名：代表者名を表示するときは「法人名＋代表者氏名 様」、法人名のみのときは「法人名 御中」。
+  // 個人（区分＝個人）は「氏名 様」。代表者名が氏名と同じなら2行に重ねて出さない（屋号＋氏名のときは「屋号／氏名 様」）
+  const isKojin=c.type==='個人';
+  const sameName=(a,b)=>String(a||'').replace(/[\s　]+/g,'')===String(b||'').replace(/[\s　]+/g,'');
+  const showRep=af.rep&&c.rep&&!(isKojin&&af.name&&c.name&&sameName(c.rep,c.name));
+  if(af.name&&c.name)addr+=`<div style="font-size:19px;font-weight:700;margin-top:2.5mm;line-height:1.35">${esc(c.name)}${showRep?'':(isKojin?'　様':'　御中')}</div>`;
   if(showRep)addr+=`<div style="font-size:15px;margin-top:1mm;line-height:1.35">${esc(c.rep)}　様</div>`;
   // 資料項目はその顧問先のリストを使う（顧問先ごとに作る）
   // 分類は入力があるときだけ列を出す（従来どおりの資料名・詳細・期限だけのリストは見た目を変えない）
