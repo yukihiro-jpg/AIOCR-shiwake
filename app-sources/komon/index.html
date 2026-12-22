@@ -2037,9 +2037,12 @@ async function printKessanGuide(cid){
   ].join('');
   let body='<div class="issue">発行日：'+today.getFullYear()+'年'+(today.getMonth()+1)+'月'+today.getDate()+'日</div>'
     +'<h1>決算のご確認とご案内</h1><div class="rule"></div>'
-    // 宛名：代表者名があるときは「法人名＋代表者氏名 様」、無いときのみ「法人名 御中」
-    +'<div class="to"><b>'+esc(c.name)+'</b>'+(c.rep?'':'　御中')+'</div>'
-    +(c.rep?'<div class="to">'+esc(c.rep)+'　様</div>':'')
+    // 宛名：代表者名があるときは「法人名＋代表者氏名 様」、無いときのみ「法人名 御中」。
+    // 個人（区分＝個人）は「氏名 様」（代表者名が氏名と同じなら2行に重ねない）
+    +(()=>{ const kojin=c.type==='個人'; const nm=s=>String(s||'').replace(/[\s　]+/g,'');
+      const rep=c.rep&&!(kojin&&nm(c.rep)===nm(c.name));
+      return '<div class="to"><b>'+esc(c.name)+'</b>'+(rep?'':(kojin?'　様':'　御中'))+'</div>'
+        +(rep?'<div class="to">'+esc(c.rep)+'　様</div>':''); })()
     +'<div class="meta">対象事業年度：'+curPeriod+'（'+M+'月決算）</div>'
     +'<p class="lead">当期の決算に基づく税額と、今後の納税予定を下記のとおりご案内いたします。内容をご確認のうえ、末尾の確認欄にご署名をお願いいたします。<b>本書へのご署名をもちまして、申告書への押印に代えさせていただきます。</b></p>'
     +'<h2>１．当期の確定税額</h2>'
@@ -2601,9 +2604,9 @@ function resolveSel(sel){ const A=activeClients();
   if(!sel||sel.type==='all')return A;
   if(sel.type==='fiscal')return A.filter(c=>(sel.months||[]).includes(fiscalMonthNum(c.fiscal)));
   if(sel.type==='kind')return A.filter(c=>(c.type||'法人')===sel.kind);
-  if(sel.type==='status')return data.clients.filter(c=>(c.status||'契約中')===sel.status);
+  if(sel.type==='status')return data.clients.filter(c=>(c.status||'契約中')===sel.status).sort(byClientCode);
   if(sel.type==='gensen')return A.filter(c=>sel.gensen==='納期特例'?c.gensenStatus==='納期特例':c.gensenStatus!=='納期特例');
-  if(sel.type==='manual')return data.clients.filter(c=>(sel.ids||[]).includes(c.id));
+  if(sel.type==='manual')return data.clients.filter(c=>(sel.ids||[]).includes(c.id)).sort(byClientCode); // 個別選択も顧問先コード順（追加した順にしない）
   return A; }
 function selSummary(sel){ if(!sel||sel.type==='all')return '全顧問先（契約中）';
   if(sel.type==='fiscal')return '決算月: '+(sel.months||[]).map(m=>m+'月').join('・');
