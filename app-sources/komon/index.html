@@ -2866,15 +2866,66 @@ function saveDocClientCols(){ const tid=val('dc_tid'), cid=val('dc_cid'); const 
 function resetDocClientCols(){ const tid=val('dc_tid'), cid=val('dc_cid'); const t=cTable('docs',tid); if(!t)return;
   if(!confirm('この顧問先の資料項目をすべて削除しますか？（回収状況も消えます）'))return;
   const r=cRow(t,cid); delete r.cols; delete r.status; persist(); closeModal('docClientModal'); renderDocsDetail(); toast('資料項目を削除しました','ok'); }
-function exportCustomDocs(t){ const cs=resolveSel(t.sel);
-  // 顧問先ごとに資料項目が異なりうるため、全顧問先の項目名の和集合を列にする（無い項目は「対象外」）
-  const names=[]; cs.forEach(c=>docCols(t,c.id).forEach(it=>{ if(!names.includes(it.name))names.push(it.name); }));
-  const head=['コード','顧問先名',...names,'回収率']; const aoa=[head];
-  cs.forEach(c=>{ const ccols=docCols(t,c.id); let done=0;
-    const row=names.map(n=>{ if(!ccols.some(it=>it.name===n))return '対象外';
-      const ok=docStatus(t,c.id,n); if(ok)done++; return ok?'回収済':'未回収'; });
-    aoa.push([c.code||'',c.name,...row,(ccols.length?Math.round(done/ccols.length*100):0)+'%']); });
-  const ws=XLSX.utils.aoa_to_sheet(aoa); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'資料回収'); XLSX.writeFile(wb,`${(t.title||'資料回収').replace(/[\\/:*?"<>|]/g,'_')}_${todayStr()}.xlsx`); toast('Excelを出力しました','ok'); }
+let _exceljsLoading=null;
+function loadExcelJS(){
+  if(window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if(_exceljsLoading) return _exceljsLoading;
+  _exceljsLoading=new Promise((res,rej)=>{ const sc=document.createElement('script');
+    sc.src='__BASE_PATH__/vendor/exceljs.min.js'; // 自前配信（CDN不使用）
+    sc.onload=()=>res(window.ExcelJS);
+    sc.onerror=()=>{ _exceljsLoading=null; rej(new Error('Excel作成ライブラリの読み込みに失敗しました')); };
+    document.head.appendChild(sc); });
+  return _exceljsLoading; }
+/* 資料回収のExcel：1行目に顧問先（コード・氏名・回収数）を横に並べ、2行目から顧問先ごとに
+   必要な資料（分類・資料名・詳細・期限）を縦に並べる＝「誰が何の資料か」が列を見れば分かる形。
+   回収済の資料は緑の背景に「✓回収済」。体裁は Noto Sans JP・全セル罫線・見出しは濃紺。
+   xlsx には行の高さを自動で合わせる指定が無いので、列幅と文字数（全角は2文字ぶん）から高さを計算する */
+async function exportCustomDocs(t){ const cs=resolveSel(t.sel);
+  if(!cs.length){ toast('対象の顧問先がありません','err'); return; }
+  let ExcelJS; try{ ExcelJS=await loadExcelJS(); }catch(e){ toast(e.message,'err'); return; }
+  const FONT='Noto Sans JP', W=30;
+  const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('資料回収',{views:[{state:'frozen',ySplit:1}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const border={top:{style:'thin',color:{argb:'FF9AA5B1'}},left:{style:'thin',color:{argb:'FF9AA5B1'}},bottom:{style:'thin',color:{argb:'FF9AA5B1'}},right:{style:'thin',color:{argb:'FF9AA5B1'}}};
+  const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb}});
+  const w2=str=>[...String(str||'')].reduce((n,ch)=>n+(/[\x20-\x7e\uff61-\uff9f]/.test(ch)?1:2),0);
+  const linesOf=parts=>parts.reduce((n,p)=>n+String(p||'').split(/\r?\n/).reduce((m,l)=>m+Math.max(1,Math.ceil(w2(l)/(W*1.9-2))),0),0);
+  const lists=cs.map(c=>docCols(t,c.id));
+  const maxN=Math.max(1,...lists.map(l=>l.length));
+  ws.columns=cs.map(()=>({width:W}));
+  // 1行目：顧問先
+  const hr=ws.getRow(1); let hLines=2;
+  cs.forEach((c,i)=>{ const list=lists[i]; const done=list.filter(it=>docStatus(t,c.id,it.name)).length;
+    const cell=hr.getCell(i+1); cell.font={name:FONT,size:11,bold:true,color:{argb:'FFFFFFFF'}};
+    cell.value={richText:[
+      {text:(c.code?c.code+'\n':''),font:{name:FONT,size:9,color:{argb:'FFDCE6F2'}}},
+      {text:c.name||'',font:{name:FONT,size:11,bold:true,color:{argb:'FFFFFFFF'}}},
+      {text:'\n回収 '+done+'/'+list.length,font:{name:FONT,size:9,color:{argb:'FFDCE6F2'}}}]};
+    cell.fill=fill(done&&done===list.length?'FF2E7D32':'FF1F3864'); cell.border=border;
+    cell.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+    hLines=Math.max(hLines,(c.code?1:0)+linesOf([c.name])+1); });
+  hr.height=hLines*15+8;
+  // 2行目以降：顧問先ごとの資料
+  for(let k=0;k<maxN;k++){ const row=ws.getRow(k+2); let lines=1;
+    cs.forEach((c,i)=>{ const it=lists[i][k]; const cell=row.getCell(i+1); cell.border=border; cell.font={name:FONT,size:10};
+      cell.alignment={vertical:'top',wrapText:true};
+      if(!it){ cell.fill=fill('FFF2F2F2'); return; }
+      const ok=docStatus(t,c.id,it.name); const okAt=ok?String(((t.rows||{})[c.id]||{}).status[it.name]||''):''; const cat=(it.cat||'').trim(); const det=(it.detail||'').trim();
+      const rt=[];
+      if(cat)rt.push({text:'【'+cat+'】\n',font:{name:FONT,size:8,color:{argb:'FF1F3864'}}});
+      rt.push({text:it.name||'',font:{name:FONT,size:10,bold:true,color:{argb:'FF111111'}}});
+      if(det)rt.push({text:'\n'+det,font:{name:FONT,size:9,color:{argb:'FF555555'}}});
+      if(it.due)rt.push({text:'\n期限 '+fmtMD(it.due),font:{name:FONT,size:9,color:{argb:'FFC62828'}}});
+      rt.push({text:'\n'+(ok?'✓回収済'+(/^\d{4}-\d\d-\d\d$/.test(okAt)?' '+fmtMD(okAt):''):'□未回収'),font:{name:FONT,size:9,bold:ok?true:false,color:{argb:ok?'FF2E7D32':'FF888888'}}});
+      cell.value={richText:rt};
+      cell.fill=fill(ok?'FFE3F2E1':(k%2?'FFF7F9FC':'FFFFFFFF'));
+      lines=Math.max(lines,(cat?1:0)+linesOf([it.name,det])+(it.due?1:0)+1); });
+    row.height=Math.min(409,lines*14+8); }
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`${(t.title||'資料回収').replace(/[\\/:*?"<>|]/g,'_')}_${todayStr()}.xlsx`;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+  toast('Excelを出力しました','ok'); }
 /* ===== 資料回収：既存の回収リストPDFから取込 =====
    事務所で以前から使っている「必要資料一式」PDF（1ページ＝1顧問先／分類・資料名・詳細の表）を
    読み取り、顧問先ごとの資料項目（個別リスト）として取り込む。手入力の置き換えが目的。
