@@ -705,7 +705,7 @@
 <div class="modal-bg" id="docTplModal"><div class="modal">
   <div class="modal-head"><h3>案内文・宛名の設定</h3><button class="icon x" onclick="closeModal('docTplModal')">✕</button></div>
   <div class="modal-body">
-    <div class="hint" style="margin-bottom:12px">PDFの資料回収リストに記載する案内文（上部・下部）と、宛名に表示する項目を設定します。全リスト共通で適用されます。</div>
+    <div class="hint" style="margin-bottom:12px" id="dt_scope">PDFの資料回収リストに記載する案内文（上部・下部）と、宛名に表示する項目を設定します。</div>
     <div class="field full" style="margin-bottom:14px"><label>宛名に表示する項目</label>
       <div style="display:flex;gap:16px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="dt_zip" style="width:auto"> 郵便番号</label>
@@ -2773,7 +2773,7 @@ function toggleDocStatus(id,cid,encName){ const name=decodeURIComponent(encName)
 function renderDocsDetail(){ const t=cTable('docs',customCurrent.docs); const cs=resolveSel(t.sel); const cols=t.cols||[]; const pr=tableProgress('docs',t);
   let html=`<div class="page-head"><button class="text" onclick="backCustom('docs')">← 一覧へ戻る</button>
     <h2 style="margin-left:6px">${esc(t.title)}</h2><span class="chip blue">${esc(selSummary(t.sel))}</span>
-    <div class="toolbar"><button onclick="openDocsImport('${t.id}')" title="既存の回収リストPDFを読み取って、顧問先ごとの資料項目として取り込みます">📥 PDFから取込</button><button onclick="openDocsPickPdf('${t.id}')" title="チェックした顧問先だけPDFを作成">📄 個別PDF</button><button onclick="generateDocsPDFs('${t.id}')">📄 一括PDF作成</button><button onclick="openCustomCreate('docs','${t.id}')">⚙ リスト編集</button><button onclick="docsExpAll('${t.id}',true)" title="すべての顧問先の資料項目を開く">▾ すべて開く</button><button onclick="docsExpAll('${t.id}',false)" title="すべて畳んで一覧に戻す">▴ すべて閉じる</button><button onclick="openDocTemplate()">📝 ヘッダーフッター編集</button><button onclick="exportCustom('docs')">📤 Excel出力</button></div></div>
+    <div class="toolbar"><button onclick="openDocsImport('${t.id}')" title="既存の回収リストPDFを読み取って、顧問先ごとの資料項目として取り込みます">📥 PDFから取込</button><button onclick="openDocsPickPdf('${t.id}')" title="チェックした顧問先だけPDFを作成">📄 個別PDF</button><button onclick="generateDocsPDFs('${t.id}')">📄 一括PDF作成</button><button onclick="openCustomCreate('docs','${t.id}')">⚙ リスト編集</button><button onclick="docsExpAll('${t.id}',true)" title="すべての顧問先の資料項目を開く">▾ すべて開く</button><button onclick="docsExpAll('${t.id}',false)" title="すべて畳んで一覧に戻す">▴ すべて閉じる</button><button onclick="openDocTemplate('${t.id}')">📝 ヘッダーフッター編集</button><button onclick="exportCustom('docs')">📤 Excel出力</button></div></div>
     <div class="row-flex" style="margin-bottom:12px"><div class="pbar" style="width:200px"><span style="width:${pr.pct}%"></span></div> 回収 ${pr.done}/${pr.total}（${pr.pct}%）</div>`;
   if(!cs.length){ html+=`<div class="card"><div class="empty"><div class="big">🏢</div>対象の顧問先がありません。「⚙ 編集」で対象顧問先の条件をご確認ください。</div></div>`; setViewHtml('docsView',html); return; }
   // 顧問先ごとの回収状況。資料項目は顧問先ごとに異なりうるので、ふだんは分類ごとの集計だけを出し、
@@ -3098,10 +3098,23 @@ function docsImpApply(){
   toast(`${targets.length}社の資料項目を取り込みました`,'ok'); }
 
 /* 案内文・宛名テンプレート */
-function openDocTemplate(){ const tpl=data.docTemplate||{}; const af=tpl.addr||{zip:true,addr:true,name:true,rep:true};
+// 案内文（ヘッダー・フッター）は資料回収のリスト（タイトル）ごとに記憶する（t.header / t.footer）。
+// リストに未設定のときは共通の案内文（data.docTemplate）を使う。宛名の項目・封筒の設定は全リスト共通
+let docTplTid=null;
+function docHeadFoot(t){ const tpl=data.docTemplate||{};
+  return (t&&t.header!=null)?{header:t.header||'',footer:t.footer||''}:{header:tpl.header||'',footer:tpl.footer||''}; }
+function openDocTemplate(tid){ const tpl=data.docTemplate||{}; const af=tpl.addr||{zip:true,addr:true,name:true,rep:true};
+  const t=tid?cTable('docs',tid):null; docTplTid=t?t.id:null; const hf=docHeadFoot(t);
+  document.getElementById('dt_scope').textContent=t
+    ? `PDFの資料回収リストに記載する案内文（上部・下部）と、宛名に表示する項目を設定します。案内文は「${t.title}」専用に記憶します（宛名の項目は全リスト共通）。`
+    : 'PDFの資料回収リストに記載する案内文（上部・下部）と、宛名に表示する項目を設定します。ここの案内文は、専用の案内文をまだ保存していないリストに使われます（宛名の項目は全リスト共通）。';
   document.getElementById('dt_zip').checked=af.zip!==false; document.getElementById('dt_addr').checked=af.addr!==false; document.getElementById('dt_name').checked=af.name!==false; document.getElementById('dt_rep').checked=!!af.rep; document.getElementById('dt_env').checked=!!tpl.envelope;
-  setVal('dt_header',tpl.header||''); setVal('dt_footer',tpl.footer||''); openModal('docTplModal'); }
-function saveDocTemplate(){ data.docTemplate={ addr:{zip:document.getElementById('dt_zip').checked,addr:document.getElementById('dt_addr').checked,name:document.getElementById('dt_name').checked,rep:document.getElementById('dt_rep').checked}, envelope:document.getElementById('dt_env').checked, header:val('dt_header'), footer:val('dt_footer') }; persist(false); closeModal('docTplModal'); toast('案内文を保存しました','ok'); }
+  setVal('dt_header',hf.header); setVal('dt_footer',hf.footer); openModal('docTplModal'); }
+function saveDocTemplate(){ const old=data.docTemplate||{}; const t=docTplTid?cTable('docs',docTplTid):null;
+  data.docTemplate={ addr:{zip:document.getElementById('dt_zip').checked,addr:document.getElementById('dt_addr').checked,name:document.getElementById('dt_name').checked,rep:document.getElementById('dt_rep').checked}, envelope:document.getElementById('dt_env').checked,
+    header:t?(old.header||''):val('dt_header'), footer:t?(old.footer||''):val('dt_footer') };
+  if(t){ t.header=val('dt_header'); t.footer=val('dt_footer'); }
+  persist(false); closeModal('docTplModal'); toast('案内文を保存しました','ok'); }
 function todayJP(){ const d=new Date(); return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日'; }
 // 案内文を描画用HTMLにする。改行は <br>、行頭や連続する空白は &nbsp; で見た目どおりに残す。
 // （white-space:pre-wrap のままだと html2canvas が空白の分だけ位置を進めず、
@@ -3150,9 +3163,9 @@ function buildDocHtml(t,c){ const tpl=data.docTemplate||{}; const af=tpl.addr||{
     </div>
     <div style="position:relative;margin:0 -60px;height:0">${foldMark(198-headH)}</div>
     <div style="text-align:center;font-size:21px;font-weight:700;letter-spacing:2px;margin:10px 0 20px">資料回収のお願い</div>
-    <div style="font-size:14px;line-height:2.0;margin:0 0 20px">${nl2br(tpl.header||'')}</div>
+    <div style="font-size:14px;line-height:2.0;margin:0 0 20px">${nl2br(docHeadFoot(t).header)}</div>
     <table style="width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed"><thead><tr>${hasCat?`<th style="${td};background:#eef;text-align:left;width:16%">分類</th>`:''}<th style="${td};background:#eef;text-align:left;width:${hasCat?'38%':'42%'}">資料名</th><th style="${td};background:#eef;text-align:left">詳細</th></tr></thead><tbody>${items}</tbody></table>
-    <div style="font-size:14px;line-height:1.95;margin-top:20px">${nl2br(tpl.footer||'')}</div>`;
+    <div style="font-size:14px;line-height:1.95;margin-top:20px">${nl2br(docHeadFoot(t).footer)}</div>`;
   return wrap; }
 /* 個別PDF：リスト内の顧問先をチェックボックスで選び、選んだ分だけPDFを作成する */
 let docsPickTableId=null;
