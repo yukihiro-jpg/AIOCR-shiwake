@@ -742,17 +742,17 @@
   <div class="modal-body">
     <div id="di_step1">
       <div class="hint" style="margin-bottom:12px" id="di_scope"></div>
-      <div class="field full" style="margin-bottom:10px"><label>回収リストのPDF</label>
+      <div class="field full" style="margin-bottom:10px"><label id="di_fileLabel">回収リストのPDF</label>
         <input type="file" id="di_file" accept="application/pdf,.pdf" onchange="docsImpFile(this)"></div>
-      <div class="hint">「分類／資料名／詳細」のような見出しの表が入ったPDFを読み取ります（1ページ＝1顧問先）。
+      <div class="hint" id="di_fileHint">「分類／資料名／詳細」のような見出しの表が入ったPDFを読み取ります（1ページ＝1顧問先）。
         文字が埋め込まれたPDFが対象で、紙をスキャンした画像だけのPDFは読み取れません。</div>
       <div id="di_msg" style="margin-top:10px;font-size:13px;color:#b45309"></div>
     </div>
     <div id="di_step2" style="display:none">
-      <div class="hint" style="margin-bottom:10px">PDFの宛名と顧問先を突き合わせました。取込先が違うときは選び直してください。</div>
+      <div class="hint" style="margin-bottom:10px" id="di_mapNote">PDFの宛名と顧問先を突き合わせました。取込先が違うときは選び直してください。</div>
       <div id="di_map" style="max-height:44vh;overflow:auto"></div>
       <div class="row-flex" style="margin-top:12px;gap:14px;flex-wrap:wrap">
-        <div class="field" style="margin:0"><label>取り込む資料項目の期限（任意・全項目に設定）</label><input type="date" id="di_due"></div>
+        <div class="field" style="margin:0" id="di_dueBox"><label>取り込む資料項目の期限（任意・全項目に設定）</label><input type="date" id="di_due"></div>
         <div style="align-self:flex-end;font-size:13px" id="di_count"></div>
       </div>
     </div>
@@ -2773,7 +2773,7 @@ function toggleDocStatus(id,cid,encName){ const name=decodeURIComponent(encName)
 function renderDocsDetail(){ const t=cTable('docs',customCurrent.docs); const cs=resolveSel(t.sel); const cols=t.cols||[]; const pr=tableProgress('docs',t);
   let html=`<div class="page-head"><button class="text" onclick="backCustom('docs')">← 一覧へ戻る</button>
     <h2 style="margin-left:6px">${esc(t.title)}</h2><span class="chip blue">${esc(selSummary(t.sel))}</span>
-    <div class="toolbar"><button onclick="openDocsImport('${t.id}')" title="既存の回収リストPDFを読み取って、顧問先ごとの資料項目として取り込みます">📥 PDFから取込</button><button onclick="openDocsPickPdf('${t.id}')" title="チェックした顧問先だけPDFを作成">📄 個別PDF</button><button onclick="generateDocsPDFs('${t.id}')">📄 一括PDF作成</button><button onclick="openCustomCreate('docs','${t.id}')">⚙ リスト編集</button><button onclick="docsExpAll('${t.id}',true)" title="すべての顧問先の資料項目を開く">▾ すべて開く</button><button onclick="docsExpAll('${t.id}',false)" title="すべて畳んで一覧に戻す">▴ すべて閉じる</button><button onclick="openDocTemplate('${t.id}')">📝 ヘッダーフッター編集</button><button onclick="exportCustom('docs')">📤 Excel出力</button></div></div>
+    <div class="toolbar"><button onclick="openDocsImport('${t.id}')" title="既存の回収リストPDFを読み取って、顧問先ごとの資料項目として取り込みます">📥 PDFから取込</button><button onclick="openDocsXlsImport('${t.id}')" title="「Excel出力」したファイルに追記・削除したものを読み取り、顧問先ごとの資料項目に反映します">📥 Excelから取込</button><button onclick="openDocsPickPdf('${t.id}')" title="チェックした顧問先だけPDFを作成">📄 個別PDF</button><button onclick="generateDocsPDFs('${t.id}')">📄 一括PDF作成</button><button onclick="openCustomCreate('docs','${t.id}')">⚙ リスト編集</button><button onclick="docsExpAll('${t.id}',true)" title="すべての顧問先の資料項目を開く">▾ すべて開く</button><button onclick="docsExpAll('${t.id}',false)" title="すべて畳んで一覧に戻す">▴ すべて閉じる</button><button onclick="openDocTemplate('${t.id}')">📝 ヘッダーフッター編集</button><button onclick="exportCustom('docs')">📤 Excel出力</button></div></div>
     <div class="row-flex" style="margin-bottom:12px"><div class="pbar" style="width:200px"><span style="width:${pr.pct}%"></span></div> 回収 ${pr.done}/${pr.total}（${pr.pct}%）</div>`;
   if(!cs.length){ html+=`<div class="card"><div class="empty"><div class="big">🏢</div>対象の顧問先がありません。「⚙ 編集」で対象顧問先の条件をご確認ください。</div></div>`; setViewHtml('docsView',html); return; }
   // 顧問先ごとの回収状況。資料項目は顧問先ごとに異なりうるので、ふだんは分類ごとの集計だけを出し、
@@ -3038,7 +3038,7 @@ async function parseDocsPdf(file){
 /* --- 取込UI（①ファイル選択 → ②顧問先の対応づけ → ③取込前後の比較 → 反映） --- */
 let docsImp={tid:null,cid:null,pages:[],map:[],due:''};
 function openDocsImport(tid,cid){ const t=cTable('docs',tid); if(!t)return;
-  docsImp={tid,cid:cid||null,pages:[],map:[],due:''};
+  docsImp={tid,cid:cid||null,pages:[],map:[],due:'',src:'pdf'}; docsImpSetSrc('pdf');
   const c=cid?data.clients.find(x=>x.id===cid):null;
   document.getElementById('di_title').textContent=c?`${c.name||'顧問先'} の資料項目をPDFから取込`:'回収リストPDFから取込';
   document.getElementById('di_scope').innerHTML=c
@@ -3046,13 +3046,79 @@ function openDocsImport(tid,cid){ const t=cTable('docs',tid); if(!t)return;
     :`PDFの1ページ＝1顧問先として読み取り、<b>宛名と顧問先名が一致するもの</b>へまとめて取り込みます。`;
   document.getElementById('di_file').value='';
   docsImpStep(1); openModal('docsImpModal'); }
+/* ===== 資料回収：Excelから取込 =====
+   「📤 Excel出力」の形（1行目＝顧問先〔コード・氏名・回収数〕、2行目以降＝その顧問先の資料1件1セル）を
+   事務所で追記・削除・修正したものを読み戻す。セルの中身は上から【分類】／資料名／詳細…／期限 M/D／✓回収済・□未回収。
+   顧問先は見出しのコードで突き合わせ（無ければ氏名）、資料の並びはExcelの上からの順。
+   所内メモ・期限の年は資料名が同じ既存の項目から引き継ぐ。✓回収済の行があれば回収済（日付は既存を引継・無ければ今日）。
+   取込前後の比較を見せてから反映し、変更の無い顧問先には触らない。Excelに列の無い顧問先も変えない */
+function docsImpSetSrc(src){ const x=src==='xls';
+  const f=document.getElementById('di_file'); f.accept=x?'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf,.pdf';
+  document.getElementById('di_fileLabel').textContent=x?'資料回収のExcel（「📤 Excel出力」で出したもの）':'回収リストのPDF';
+  document.getElementById('di_fileHint').innerHTML=x
+    ?'1行目の顧問先の列ごとに、2行目から下のセルを資料として読み取ります。<b>追加</b>は空いたセルに「資料名」（2行目以降は詳細、先頭に【分類】も可）、<b>削除</b>はセルを空に、<b>修正</b>はセルの文字を書き換えてください。行や列を足しても構いません。'
+    :'「分類／資料名／詳細」のような見出しの表が入ったPDFを読み取ります（1ページ＝1顧問先）。文字が埋め込まれたPDFが対象で、紙をスキャンした画像だけのPDFは読み取れません。';
+  document.getElementById('di_mapNote').textContent=x?'Excelの列（顧問先）と顧問先を突き合わせました。取込先が違うときは選び直してください。':'PDFの宛名と顧問先を突き合わせました。取込先が違うときは選び直してください。';
+  document.getElementById('di_dueBox').style.display=x?'none':''; }
+function openDocsXlsImport(tid){ const t=cTable('docs',tid); if(!t)return;
+  docsImp={tid,cid:null,pages:[],map:[],due:'',src:'xls'}; docsImpSetSrc('xls');
+  document.getElementById('di_title').textContent='資料回収のExcelから取込';
+  document.getElementById('di_scope').innerHTML=`「${esc(t.title)}」に、Excelで直した資料項目を反映します。反映の前に、顧問先ごとの<b>追加・変更・削除</b>を確認できます。`;
+  document.getElementById('di_file').value=''; document.getElementById('di_msg').textContent='';
+  docsImpStep(1); openModal('docsImpModal'); }
+function xlsCellText(v){ if(v==null)return '';
+  if(typeof v==='object'){ if(Array.isArray(v.richText))return v.richText.map(r=>r.text||'').join('');
+    if(v instanceof Date)return v.toISOString().slice(0,10);
+    if(v.text!=null)return xlsCellText(v.text); if(v.result!=null)return String(v.result); return ''; }
+  return String(v); }
+function xlsLines(s){ return String(s||'').replace(/\r/g,'').split('\n').map(l=>l.trim()).filter(Boolean); }
+function parseDocsXlsItem(text,t,cid){ const L=xlsLines(text); if(!L.length)return null;
+  let cat='',done=null,dueMD=null; const rest=[];
+  L.forEach((l,i)=>{ let m;
+    if(i===0&&(m=l.match(/^[【\[［](.+?)[】\]］]\s*(.*)$/))){ cat=m[1].trim(); if(m[2])rest.push(m[2]); return; }
+    if(/^[✓✔☑]\s*回収済/.test(l)){ done=true; return; }
+    if(/^[□☐]\s*未回収/.test(l)){ done=false; return; }
+    if((m=l.normalize('NFKC').match(/^期限\s*[:：]?\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})日?$/))){ dueMD=[+m[1],+m[2]]; return; }
+    rest.push(l); });
+  if(!rest.length)return null;
+  const name=rest[0], detail=rest.slice(1).join('\n');
+  const old=docCols(t,cid).find(it=>docsPdfNorm(it.name)===docsPdfNorm(name));
+  let due='';
+  if(dueMD){ const od=old&&old.due; const p=od?od.split('-'):null;
+    if(p&&+p[1]===dueMD[0]&&+p[2]===dueMD[1])due=od;
+    else{ const now=new Date(); let y=p?+p[0]:now.getFullYear();
+      if(!p&&new Date(y,dueMD[0]-1,dueMD[1])<new Date(now.getFullYear(),now.getMonth()-6,1))y++;
+      due=y+'-'+('0'+dueMD[0]).slice(-2)+'-'+('0'+dueMD[1]).slice(-2); } }
+  const wasDone=old?docStatus(t,cid,old.name):false;
+  return {cat,name,detail,due,memo:old?(old.memo||''):'',done:done==null?wasDone:done,oldName:old?old.name:null}; }
+// 取込先を選び直すことがあるので、所内メモ・期限・回収済の引継ぎは取込先が決まった時点で計算する
+function docsXlsItemsFor(p,t,cid){ return (p.raw||[]).map(x=>parseDocsXlsItem(x,t,cid)).filter(Boolean); }
+function docsImpItems(p,cid){ return docsImp.src==='xls'?docsXlsItemsFor(p,cTable('docs',docsImp.tid),cid):p.items; }
+async function parseDocsXlsx(file){ const ExcelJS=await loadExcelJS(); const wb=new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws=wb.getWorksheet('資料回収')||wb.worksheets[0]; if(!ws)throw new Error('シートが見つかりません');
+  const t=cTable('docs',docsImp.tid); const inList=resolveSel(t.sel); const pages=[];
+  const nCol=ws.columnCount, nRow=ws.rowCount;
+  for(let ci=1;ci<=nCol;ci++){ const head=xlsLines(xlsCellText(ws.getRow(1).getCell(ci).value)).filter(l=>!/^回収\s*\d+\s*\/\s*\d+$/.test(l));
+    if(!head.length)continue;
+    let cid=''; const code=head[0].normalize('NFKC');
+    for(const pool of [inList,data.clients]){ const hit=pool.filter(c=>c.code&&String(c.code).normalize('NFKC')===code); if(hit.length===1){ cid=hit[0].id; break; } }
+    const name=(cid&&head.length>1)?head.slice(1).join(' '):head.join(' ');
+    if(!cid)cid=docsImpMatch(name);
+    const items=[];
+    const raw=[]; for(let ri=2;ri<=nRow;ri++)raw.push(xlsCellText(ws.getRow(ri).getCell(ci).value));
+    pages.push({page:ci,name,raw,items:docsXlsItemsFor({raw},t,cid||'_none'),cid}); }
+  return pages; }
 function docsImpStep(n){ [1,2,3].forEach(i=>{ const el=document.getElementById('di_step'+i); if(el)el.style.display=(i===n?'':'none'); });
   document.getElementById('di_back').style.display=n===1?'none':'';
   document.getElementById('di_next').style.display=n===2?'':'none';
   document.getElementById('di_apply').style.display=n===3?'':'none'; }
 async function docsImpFile(input){ const f=input.files&&input.files[0]; if(!f)return;
-  const msg=document.getElementById('di_msg'); msg.textContent='PDFを読み取っています…';
+  const msg=document.getElementById('di_msg'); const xls=docsImp.src==='xls'; msg.textContent=xls?'Excelを読み取っています…':'PDFを読み取っています…';
   try{
+    if(xls){ const pages=await parseDocsXlsx(f);
+      if(!pages.length){ msg.textContent='1行目に顧問先が見つかりませんでした。「📤 Excel出力」で出したファイルをお使いください。'; return; }
+      docsImp.pages=pages; msg.textContent=''; docsImpBuildMap(); docsImpStep(2); return; }
     const pages=await parseDocsPdf(f);
     const withItems=pages.filter(p=>p.items.length);
     if(!withItems.length){ msg.textContent='資料の表を読み取れませんでした。「分類／資料名／詳細」のような見出しのある表が含まれるPDFをお試しください（画像だけのPDFは読み取れません）。'; return; }
@@ -3075,6 +3141,7 @@ function docsImpBuildMap(){
   const t=cTable('docs',docsImp.tid); const inList=resolveSel(t.sel);
   const inIds=inList.map(c=>c.id);
   docsImp.map=docsImp.pages.map(p=>{
+    if(docsImp.src==='xls')return {cid:p.cid||'',use:!!p.cid&&inIds.includes(p.cid)};
     const cid=docsImp.cid?docsImp.cid:docsImpMatch(p.name);
     return {cid,use:!!(cid&&p.items.length)&&(docsImp.cid?p.items.length>0:inIds.includes(cid))};
   });
@@ -3088,7 +3155,8 @@ function docsImpRenderMap(){
   const t=cTable('docs',docsImp.tid); const inList=resolveSel(t.sel); const inIds=inList.map(c=>c.id);
   const opts=cid=>['<option value="">（取り込まない）</option>'].concat(
     data.clients.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc((c.code?c.code+' ':'')+c.name)}${inIds.includes(c.id)?'':'（リスト対象外）'}</option>`)).join('');
-  const rows=docsImp.pages.map((p,i)=>{ const m=docsImp.map[i]; const none=!p.items.length;
+  const xls=docsImp.src==='xls';
+  const rows=docsImp.pages.map((p,i)=>{ const m=docsImp.map[i]; const none=!p.items.length&&!xls;
     const badge=none?'<span class="chip gray">資料なし</span>'
       :(m.cid?(inIds.includes(m.cid)?'<span class="chip green">照合OK</span>':'<span class="chip blue">リスト対象外</span>')
       :'<span class="chip red">未照合</span>');
@@ -3097,7 +3165,7 @@ function docsImpRenderMap(){
       <td style="text-align:center">${p.items.length}</td><td>${badge}</td>
       <td><select ${none||docsImp.cid?'disabled':''} onchange="docsImp.map[${i}].cid=this.value;docsImp.map[${i}].use=!!this.value;docsImpRenderMap()">${opts(m.cid)}</select></td>
       <td style="text-align:center"><input type="checkbox" style="width:auto" ${m.use?'checked':''} ${none||!m.cid?'disabled':''} onchange="docsImp.map[${i}].use=this.checked"></td></tr>`; }).join('');
-  document.getElementById('di_map').innerHTML=`<table><thead><tr><th>ページ</th><th style="text-align:left">PDFの宛名</th><th>資料</th><th>照合</th><th style="text-align:left">取込先の顧問先</th><th>取込</th></tr></thead><tbody>${rows}</tbody></table>`;
+  document.getElementById('di_map').innerHTML=`<table><thead><tr><th>${xls?'列':'ページ'}</th><th style="text-align:left">${xls?'Excelの顧問先':'PDFの宛名'}</th><th>資料</th><th>照合</th><th style="text-align:left">取込先の顧問先</th><th>取込</th></tr></thead><tbody>${rows}</tbody></table>`;
   const n=docsImp.map.filter(m=>m.use&&m.cid).length;
   document.getElementById('di_count').textContent=`${n}社を取り込みます`; }
 function docsImpToPrev(){ docsImpStep(2); }
@@ -3106,34 +3174,49 @@ function docsImpDiff(oldItems,newItems){
   const rows=[]; const oldBy={}; (oldItems||[]).forEach(it=>{ oldBy[docsPdfNorm(it.name)]=it; });
   const used={};
   (newItems||[]).forEach(nit=>{ const k=docsPdfNorm(nit.name); const o=oldBy[k]; if(o)used[k]=1;
-    const same=o&&docsPdfNorm(o.detail||'')===docsPdfNorm(nit.detail||'')&&docsPdfNorm(o.cat||'')===docsPdfNorm(nit.cat||'');
+    const same=o&&docsPdfNorm(o.detail||'')===docsPdfNorm(nit.detail||'')&&docsPdfNorm(o.cat||'')===docsPdfNorm(nit.cat||'')
+      &&(nit.done===undefined||(!!o.done===!!nit.done&&(o.due||'')===(nit.due||'')));
     rows.push({old:o||null,neu:nit,kind:!o?'add':(same?'same':'chg')}); });
   (oldItems||[]).forEach(it=>{ if(!used[docsPdfNorm(it.name)])rows.push({old:it,neu:null,kind:'del'}); });
   return rows; }
 function docsImpPreview(){
   const t=cTable('docs',docsImp.tid); const due=val('di_due')||''; docsImp.due=due;
-  const targets=docsImp.map.map((m,i)=>({m,p:docsImp.pages[i]})).filter(x=>x.m.use&&x.m.cid&&x.p.items.length);
+  const xls=docsImp.src==='xls';
+  let targets=docsImp.map.map((m,i)=>({m,p:docsImp.pages[i]})).filter(x=>x.m.use&&x.m.cid&&(xls||x.p.items.length));
   if(!targets.length){ toast('取り込む顧問先を選択してください','err'); return; }
-  const cell=(it,cls)=>it?`<div class="di-cell ${cls}"><b>${esc(it.name)}</b>${it.cat?`<span class="di-cat">${esc(it.cat)}</span>`:''}${it.detail?`<div class="di-det">${esc(it.detail)}</div>`:''}</div>`:'<div class="di-cell di-none">—</div>';
+  let sameN=0;
+  if(xls){ targets=targets.filter(({m,p})=>{ const d=docsImpDiff(docCols(t,m.cid).map(it=>Object.assign({},it,{done:docStatus(t,m.cid,it.name)})),docsImpItems(p,m.cid));
+      const ch=d.some(r=>r.kind!=='same')||d.map(r=>r.neu&&r.neu.name).join('\n')!==docCols(t,m.cid).map(it=>it.name).join('\n'); if(!ch)sameN++; return ch; });
+    if(!targets.length){ toast('Excelの内容は今の資料項目と同じです（変更はありません）','ok'); return; } }
+  const cell=(it,cls)=>it?`<div class="di-cell ${cls}"><b>${esc(it.name)}</b>${it.cat?`<span class="di-cat">${esc(it.cat)}</span>`:''}${it.detail?`<div class="di-det">${esc(it.detail)}</div>`:''}${xls&&(it.due||it.done)?`<div class="di-det">${it.due?'期限 '+fmtMD(it.due)+' ':''}${it.done?'✓回収済':''}</div>`:''}</div>`:'<div class="di-cell di-none">—</div>';
   const html=targets.map(({m,p})=>{ const c=data.clients.find(x=>x.id===m.cid);
-    const oldItems=docCols(t,m.cid); const newItems=p.items.map(it=>Object.assign({},it,{due:due||'',memo:''}));
+    const oldItems=xls?docCols(t,m.cid).map(it=>Object.assign({},it,{done:docStatus(t,m.cid,it.name)})):docCols(t,m.cid);
+    const newItems=xls?docsImpItems(p,m.cid):p.items.map(it=>Object.assign({},it,{due:due||'',memo:''}));
     const d=docsImpDiff(oldItems,newItems);
     const cnt={add:0,chg:0,del:0,same:0}; d.forEach(r=>cnt[r.kind]++);
     return `<div class="card pad" style="margin-bottom:14px">
       <div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
         <b>${esc((c&&c.code?c.code+' ':'')+((c&&c.name)||'顧問先'))}</b>
-        <span class="muted" style="font-size:12px">PDF ${p.page}ページ目／取込前 ${oldItems.length}項目 → 取込後 ${newItems.length}項目
+        <span class="muted" style="font-size:12px">${xls?'Excel '+p.page+'列目':'PDF '+p.page+'ページ目'}／取込前 ${oldItems.length}項目 → 取込後 ${newItems.length}項目
           ${cnt.add?`<span class="chip green">追加${cnt.add}</span>`:''}${cnt.chg?`<span class="chip amber">変更${cnt.chg}</span>`:''}${cnt.del?`<span class="chip red">削除${cnt.del}</span>`:''}</span>
       </div>
-      <table class="di-tbl" style="margin-top:8px"><thead><tr><th style="width:50%">取込前（現在）</th><th style="width:50%">取込後（PDFの内容）</th></tr></thead><tbody>`+
+      <table class="di-tbl" style="margin-top:8px"><thead><tr><th style="width:50%">取込前（現在）</th><th style="width:50%">取込後（${xls?'Excel':'PDF'}の内容）</th></tr></thead><tbody>`+
       d.map(r=>`<tr class="di-${r.kind}"><td>${cell(r.old,r.kind==='del'?'di-del':'')}</td><td>${cell(r.neu,r.kind==='add'?'di-add':(r.kind==='chg'?'di-chg':''))}</td></tr>`).join('')+
       `</tbody></table></div>`; }).join('');
   document.getElementById('di_diff').innerHTML=html;
-  document.getElementById('di_diffNote').textContent=`${targets.length}社ぶんの比較です。この内容でよければ「この内容で反映」を押してください。`;
+  docsImp.targets=targets.map(x=>x.m.cid);
+  document.getElementById('di_diffNote').textContent=`${targets.length}社ぶんの比較です${sameN?`（変更の無い${sameN}社は省略）`:''}。この内容でよければ「この内容で反映」を押してください。`;
   docsImpStep(3); }
 function docsImpApply(){
   const t=cTable('docs',docsImp.tid); if(!t)return;
   const due=docsImp.due||'';
+  if(docsImp.src==='xls'){ const ids=docsImp.targets||[]; let n=0;
+    docsImp.map.forEach((m,i)=>{ if(!m.use||!m.cid||!ids.includes(m.cid))return; const p=docsImp.pages[i];
+      const items=docsImpItems(p,m.cid); const r=cRow(t,m.cid); const oldSt=r.status||{}; const st={};
+      items.forEach(it=>{ if(it.done)st[it.name]=oldSt[it.name]||(it.oldName&&oldSt[it.oldName])||todayISO(); });
+      r.cols=items.map(it=>({name:it.name,detail:it.detail||'',cat:it.cat||'',due:it.due||'',memo:it.memo||''}));
+      r.status=st; n++; });
+    persist(); closeModal('docsImpModal'); renderDocsDetail(); toast(`${n}社の資料項目をExcelの内容に更新しました`,'ok'); return; }
   const targets=docsImp.map.map((m,i)=>({m,p:docsImp.pages[i]})).filter(x=>x.m.use&&x.m.cid&&x.p.items.length);
   if(!targets.length)return;
   // 1社ぶんの取込（個別リストモーダルから）は、保存せず編集欄に流し込む（利用者が調整してから保存できる）
