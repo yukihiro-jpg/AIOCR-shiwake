@@ -731,11 +731,14 @@
       <label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="dt_env" style="width:auto"> 窓付き封筒（長3）に合わせて宛名を下げる</label>
       <div class="hint" style="margin-top:4px">OFF（既定）＝宛名を用紙の上のほうに置いて本文を詰めた見やすい体裁。ON＝三つ折りで長3封筒の窓に宛名が出る位置（本文は下がります）。</div>
       </div>
-    <div class="rte-bar" data-for="dt_header,dt_footer"></div>
+    <div class="rte-bar" data-for="dt_header,dt_footer,dt_pfoot"></div>
     <div class="field full" style="margin-bottom:14px"><label>上部の案内文（資料リストの前）</label>
       <div id="dt_header" class="rte" contenteditable="true" data-ph="例: 拝啓 時下ますますご清栄のこととお慶び申し上げます。下記の資料をご準備のうえご提出くださいますようお願い申し上げます。" style="min-height:110px"></div></div>
     <div class="field full"><label>下部の案内文（資料リストの後）</label>
       <div id="dt_footer" class="rte" contenteditable="true" data-ph="例: ご不明な点がございましたら担当者までお問い合わせください。　敬具" style="min-height:90px"></div></div>
+    <div class="field full" style="margin-top:14px"><label>フッター（ページの一番下）</label>
+      <div id="dt_pfoot" class="rte" contenteditable="true" data-ph="例: 日下部税理士事務所　TEL 000-000-0000　担当：〇〇" style="min-height:60px"></div>
+      <div class="hint" style="margin-top:4px">資料リストの長さにかかわらず、いつも用紙の一番下（2ページ以上になるときは最後のページの一番下）に出ます。</div></div>
     <div class="hint" style="margin-top:6px">上部・下部どちらも、文字をドラッグして選んでから上のボタンを押すと <b>太字</b>・<u>下線</u>・色・大きさ（＋で大きく／−で小さく）を変えられます。「書式を消す」で元に戻ります。</div>
   </div>
   <div class="modal-foot"><button class="text" onclick="closeModal('docTplModal')">キャンセル</button><button class="primary" onclick="saveDocTemplate()">保存</button></div>
@@ -3257,7 +3260,7 @@ let docTplTid=null;
 // 案内文は書式つき（太字・下線・文字色・大きさ）で headerHtml/footerHtml に持つ。書式の無い古いデータは
 // header/footer（文字だけ）を従来どおり nl2br で出す。文字だけの header/footer も保存しておく（PDF取込等の互換）
 function docHeadFoot(t){ const tpl=data.docTemplate||{}; const src=(t&&t.header!=null)?t:tpl;
-  return {header:src.header||'',footer:src.footer||'',headerHtml:src.headerHtml||'',footerHtml:src.footerHtml||''}; }
+  return {header:src.header||'',footer:src.footer||'',headerHtml:src.headerHtml||'',footerHtml:src.footerHtml||'',pfoot:src.pfoot||'',pfootHtml:src.pfootHtml||''}; }
 function docHfHtml(text,html){ return html?rteSanitize(html):nl2br(text||''); }
 const RTE_COLORS=['#111111','#c62828','#1565c0','#2e7d32','#e65100'];
 /** 書式つき案内文の無害化：使える書式は 太字・下線・文字色・文字の大きさ・改行だけ。
@@ -3338,13 +3341,14 @@ function openDocTemplate(tid){ const tpl=data.docTemplate||{}; const af=tpl.addr
   rteInitBars();
   document.getElementById('dt_header').innerHTML=docHfHtml(hf.header,hf.headerHtml);
   document.getElementById('dt_footer').innerHTML=docHfHtml(hf.footer,hf.footerHtml);
+  document.getElementById('dt_pfoot').innerHTML=docHfHtml(hf.pfoot,hf.pfootHtml);
   openModal('docTplModal'); }
 function saveDocTemplate(){ const old=data.docTemplate||{}; const t=docTplTid?cTable('docs',docTplTid):null;
   data.docTemplate={ addr:{zip:document.getElementById('dt_zip').checked,addr:document.getElementById('dt_addr').checked,name:document.getElementById('dt_name').checked,rep:document.getElementById('dt_rep').checked}, envelope:document.getElementById('dt_env').checked,
-    header:'',footer:'',headerHtml:'',footerHtml:'' };
-  const hEl=document.getElementById('dt_header'), fEl=document.getElementById('dt_footer');
-  const cur={header:rteText(hEl),footer:rteText(fEl),headerHtml:rteSanitize(hEl.innerHTML),footerHtml:rteSanitize(fEl.innerHTML)};
-  if(t){ Object.assign(t,cur); ['header','footer','headerHtml','footerHtml'].forEach(k=>data.docTemplate[k]=old[k]||''); }
+    header:'',footer:'',headerHtml:'',footerHtml:'',pfoot:'',pfootHtml:'' };
+  const hEl=document.getElementById('dt_header'), fEl=document.getElementById('dt_footer'), pEl=document.getElementById('dt_pfoot');
+  const cur={header:rteText(hEl),footer:rteText(fEl),headerHtml:rteSanitize(hEl.innerHTML),footerHtml:rteSanitize(fEl.innerHTML),pfoot:rteText(pEl),pfootHtml:rteSanitize(pEl.innerHTML)};
+  if(t){ Object.assign(t,cur); ['header','footer','headerHtml','footerHtml','pfoot','pfootHtml'].forEach(k=>data.docTemplate[k]=old[k]||''); }
   else Object.assign(data.docTemplate,cur);
   persist(false); closeModal('docTplModal'); toast('案内文を保存しました','ok'); }
 function todayJP(){ const d=new Date(); return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日'; }
@@ -3398,7 +3402,20 @@ function buildDocHtml(t,c){ const tpl=data.docTemplate||{}; const af=tpl.addr||{
     <div style="font-size:14px;line-height:2.0;margin:0 0 20px">${(hf=>docHfHtml(hf.header,hf.headerHtml))(docHeadFoot(t))}</div>
     <table style="width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed"><thead><tr>${hasCat?`<th style="${td};background:#eef;text-align:left;width:16%">分類</th>`:''}<th style="${td};background:#eef;text-align:left;width:${hasCat?'38%':'42%'}">資料名</th><th style="${td};background:#eef;text-align:left">詳細</th></tr></thead><tbody>${items}</tbody></table>
     <div style="font-size:14px;line-height:1.95;margin-top:20px">${(hf=>docHfHtml(hf.footer,hf.footerHtml))(docHeadFoot(t))}</div>`;
+  // フッター：用紙の一番下に固定（位置は docPlaceFooter が描画前に決める）
+  const hfp=docHeadFoot(t); const pf=docHfHtml(hfp.pfoot,hfp.pfootHtml);
+  if(pf.replace(/<br>|&nbsp;|\s/g,'')){ const f=document.createElement('div'); f.setAttribute('data-docftr','1');
+    f.style.cssText='position:absolute;left:60px;right:60px;bottom:15mm;font-size:13px;line-height:1.7;padding-top:8px;border-top:1px solid #c9ced6';
+    f.innerHTML=pf; wrap.appendChild(f); }
   return wrap; }
+/** フッターを用紙の一番下に置く。本文の高さを測り、本文＋フッターが入る枚数ぶんの高さ（A4の整数倍）に
+    広げてから、フッターを下端に置く＝資料が少ない人も多い人も、最後のページの同じ位置に出る */
+function docPlaceFooter(el){ const f=el.querySelector('[data-docftr]'); if(!f)return;
+  const pageH=297*794/210, bottom=15*794/210;
+  const body=el.offsetHeight-60; // 下の余白(60px)を除いた本文の下端（フッターは絶対配置なので含まれない）
+  const need=body+24+f.offsetHeight+bottom;
+  const pages=Math.max(1,Math.ceil(need/pageH));
+  el.style.height=Math.floor(pages*pageH)+'px'; }
 /* 個別PDF：リスト内の顧問先をチェックボックスで選び、選んだ分だけPDFを作成する */
 let docsPickTableId=null;
 function openDocsPickPdf(id){ const t=cTable('docs',id); if(!t)return; const cs=resolveSel(t.sel);
@@ -3420,10 +3437,10 @@ async function generateDocsPDFs(id,cids){ const t=cTable('docs',id); let cs=reso
   const { jsPDF }=window.jspdf;
   const safe=v=>String(v||'').replace(/[\\/:*?"<>|]/g,'_');
   const fileOf=c=>`${(c.code?c.code+'_':'')}${safe(c.name||'顧問先')}_資料回収.pdf`;
-  const makePdf=async c=>{ const el=buildDocHtml(t,c); document.body.appendChild(el);
+  const makePdf=async c=>{ const el=buildDocHtml(t,c); document.body.appendChild(el); docPlaceFooter(el);
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',windowWidth:794}); document.body.removeChild(el);
     const img=canvas.toDataURL('image/jpeg',0.92); const pdf=new jsPDF('p','mm','a4'); const pw=210, ph=297; const iw=pw, ih=canvas.height*pw/canvas.width;
-    if(ih<=ph){ pdf.addImage(img,'JPEG',0,0,iw,ih); } else { let pos=0,rem=ih; while(rem>0){ pdf.addImage(img,'JPEG',0,pos,iw,ih); rem-=ph; if(rem>0){ pdf.addPage(); pos-=ph; } } }
+    if(ih<=ph){ pdf.addImage(img,'JPEG',0,0,iw,ih); } else { let pos=0,rem=ih; while(rem>0){ pdf.addImage(img,'JPEG',0,pos,iw,ih); rem-=ph; if(rem>0.5){ pdf.addPage(); pos-=ph; } else rem=0; } }
     return pdf; };
   try{
     if(cs.length===1){ toast('PDFを作成しています…');
