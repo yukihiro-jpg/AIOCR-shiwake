@@ -3379,7 +3379,9 @@ function buildDocHtml(t,c){ const tpl=data.docTemplate||{}; const af=tpl.addr||{
   // セルからはみ出して隣の列の文字と重なる。ここで折り返しを明示的に指定する。
   const td='border:1px solid #888;padding:7px 10px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;vertical-align:top'
   // 期限の列は依頼書に印刷しない（画面での進捗管理用の項目のため）
-  const items=list.map(it=>`<tr>${hasCat?`<td style="${td}">${esc(it.cat||'')}</td>`:''}<td style="${td}">${esc(it.name)}</td><td style="${td}">${esc(it.detail||'')}</td></tr>`).join('');
+  // 分類・資料名は1行に収めたいので data-fit1 を付け、docLayoutPage が少しはみ出す分だけ文字を小さくする
+  const fit1=v=>`<td style="${td}" data-fit1="1"><span>${esc(v)}</span></td>`;
+  const items=list.map(it=>`<tr>${hasCat?fit1(it.cat||''):''}${fit1(it.name)}<td style="${td}">${esc(it.detail||'')}</td></tr>`).join('');
   // 宛名の位置は2通り（案内文テンプレートの設定で切替）。
   //  ・既定（envelope=false）… 用紙の上のほうに置いて、本文までを詰めて読みやすくする
   //  ・窓付き封筒（envelope=true）… 長3封筒（A4三つ折り）の窓に収まる位置に置く。
@@ -3399,21 +3401,44 @@ function buildDocHtml(t,c){ const tpl=data.docTemplate||{}; const af=tpl.addr||{
     </div>
     <div style="position:relative;margin:0 -60px;height:0">${foldMark(198-headH)}</div>
     <div style="text-align:center;font-size:21px;font-weight:700;letter-spacing:2px;margin:10px 0 20px">資料回収のお願い</div>
+    <div data-docbody="1" style="transform-origin:top left">
     <div style="font-size:14px;line-height:2.0;margin:0 0 20px">${(hf=>docHfHtml(hf.header,hf.headerHtml))(docHeadFoot(t))}</div>
-    <table style="width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed"><thead><tr>${hasCat?`<th style="${td};background:#eef;text-align:left;width:16%">分類</th>`:''}<th style="${td};background:#eef;text-align:left;width:${hasCat?'38%':'42%'}">資料名</th><th style="${td};background:#eef;text-align:left">詳細</th></tr></thead><tbody>${items}</tbody></table>
-    <div style="font-size:14px;line-height:1.95;margin-top:20px">${(hf=>docHfHtml(hf.footer,hf.footerHtml))(docHeadFoot(t))}</div>`;
-  // フッター：用紙の一番下に固定（位置は docPlaceFooter が描画前に決める）
+    <table style="width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed"><thead><tr>${hasCat?`<th style="${td};background:#eef;text-align:center;width:16%">分類</th>`:''}<th style="${td};background:#eef;text-align:center;width:${hasCat?'38%':'42%'}">資料名</th><th style="${td};background:#eef;text-align:center">詳細</th></tr></thead><tbody>${items}</tbody></table>
+    <div style="font-size:14px;line-height:1.95;margin-top:20px">${(hf=>docHfHtml(hf.footer,hf.footerHtml))(docHeadFoot(t))}</div>
+    </div>`;
+  // フッター：用紙の一番下に固定（位置は docLayoutPage が描画前に決める）
   const hfp=docHeadFoot(t); const pf=docHfHtml(hfp.pfoot,hfp.pfootHtml);
   if(pf.replace(/<br>|&nbsp;|\s/g,'')){ const f=document.createElement('div'); f.setAttribute('data-docftr','1');
     f.style.cssText='position:absolute;left:60px;right:60px;bottom:15mm;font-size:13px;line-height:1.7;padding-top:8px;border-top:1px solid #c9ced6';
     f.innerHTML=pf; wrap.appendChild(f); }
   return wrap; }
-/** フッターを用紙の一番下に置く。本文の高さを測り、本文＋フッターが入る枚数ぶんの高さ（A4の整数倍）に
-    広げてから、フッターを下端に置く＝資料が少ない人も多い人も、最後のページの同じ位置に出る */
-function docPlaceFooter(el){ const f=el.querySelector('[data-docftr]'); if(!f)return;
+/** 1社ぶんのページの配置を整える（PDF化の直前・DOMに入れてから呼ぶ）
+    ①分類・資料名が少しだけはみ出して2行になるセルは、文字を小さくして1行に収める（10pxまで。それ以上長いものは折り返す）
+    ②「資料回収のお願い」から上の位置は固定し、その下（上部の案内文・資料リスト・下部の案内文）が
+      フッターまで含めて1枚に収まらないときは、その部分だけを縮小して1枚に収める
+    ③フッターは用紙の一番下（下端15mm）に置く */
+const DOC_MIN_SCALE=0.5; // これより縮めると読めないので、超える分は従来どおり2枚目へ送る
+function docLayoutPage(el){
   const pageH=297*794/210, bottom=15*794/210;
-  const body=el.offsetHeight-60; // 下の余白(60px)を除いた本文の下端（フッターは絶対配置なので含まれない）
-  const need=body+24+f.offsetHeight+bottom;
+  el.querySelectorAll('[data-fit1]').forEach(td=>{ const sp=td.firstElementChild; if(!sp)return;
+    const cs=getComputedStyle(td); const avail=td.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    sp.style.whiteSpace='nowrap'; const w=sp.getBoundingClientRect().width;
+    if(w>avail+0.5){ const fs=Math.floor(14*avail/w*10)/10; if(fs>=10){ sp.style.fontSize=fs+'px'; } else sp.style.whiteSpace=''; } });
+  const body=el.querySelector('[data-docbody]'); const f=el.querySelector('[data-docftr]');
+  const top=body.getBoundingClientRect().top-el.getBoundingClientRect().top;
+  const bodyH=body.offsetHeight;
+  const reserve=f?(24+f.offsetHeight+bottom):60; // フッター（無ければ下の余白）のぶん
+  const avail=pageH-top-reserve;
+  if(bodyH>avail){ const sc=avail/bodyH;
+    if(sc>=DOC_MIN_SCALE){ const w=body.offsetWidth;
+      // 縮小しても見た目の幅は今と同じにする（中身の幅を 1/縮小率 に広げてから縮める）。広げると折り返しが
+      // 減って高さが変わるので、収まるいちばん大きい縮小率を二分探索で探す
+      const fits=k=>{ body.style.width=(w/k)+'px'; return body.offsetHeight*k<=avail; };
+      let lo=sc, hi=1; for(let i=0;i<10;i++){ const mid=(lo+hi)/2; if(fits(mid))lo=mid; else hi=mid; }
+      body.style.width=(w/lo)+'px'; body.style.transform=`scale(${lo})`;
+      el.style.height=Math.floor(pageH)+'px'; el.style.overflow='hidden'; return; } }
+  if(!f)return;
+  const need=top+bodyH+reserve;
   const pages=Math.max(1,Math.ceil(need/pageH));
   el.style.height=Math.floor(pages*pageH)+'px'; }
 /* 個別PDF：リスト内の顧問先をチェックボックスで選び、選んだ分だけPDFを作成する */
@@ -3439,7 +3464,7 @@ async function generateDocsPDFs(id,cids){ const t=cTable('docs',id); let cs=reso
   const safe=v=>String(v||'').replace(/[\\/:*?"<>|]/g,'_');
   const fileOf=c=>`${(c.code?c.code+'_':'')}${safe(c.name||'顧問先')}_資料回収.pdf`;
   // 1社ぶんを pdf に足す（first=false なら新しいページから始める）
-  const addClient=async(pdf,c,first,q)=>{ const el=buildDocHtml(t,c); document.body.appendChild(el); docPlaceFooter(el);
+  const addClient=async(pdf,c,first,q)=>{ const el=buildDocHtml(t,c); document.body.appendChild(el); docLayoutPage(el);
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',windowWidth:794}); document.body.removeChild(el);
     const img=canvas.toDataURL('image/jpeg',q||0.92); const pw=210, ph=297; const iw=pw, ih=canvas.height*pw/canvas.width;
     if(!first)pdf.addPage();
