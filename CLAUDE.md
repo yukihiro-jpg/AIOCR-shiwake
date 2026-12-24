@@ -427,6 +427,8 @@
   予定額は各割ごとに 前期×6÷前期月数→100円未満切捨（収入割と所得割は別々に切り捨てる）
 - 資料回収の案内文（ヘッダー・フッター）は**リスト（タイトル）ごとに記憶**（`t.header`/`t.footer`・docTables で同期）。未設定のリストは共通の `data.docTemplate` を使う（`docHeadFoot`）。
   宛名の項目・封筒の設定は全リスト共通。宛名は区分＝個人なら「様」、法人は「御中」（代表者名を出すときは「代表者名 様」）。決算確認書も同じ
+- 資料回収の案内文は**書式つき**（太字・下線・文字色・大きさ）。編集欄は contenteditable（`rteInitBars`）、保存は `headerHtml`/`footerHtml`（＋文字だけの header/footer も保存）。
+  表示・保存の前に必ず `rteSanitize`（b/u と color・font-size の span と改行だけ残す・属性は捨てる）。書式の無い古いデータは従来どおり nl2br（`docHfHtml`）
 - 資料回収のExcel出力（`exportCustomDocs`）は**1行目に顧問先（コード・氏名・回収数）を横に並べ、2行目から顧問先ごとの資料（分類・資料名・詳細・期限・回収済）を縦に並べる**。
   ExcelJS（`loadExcelJS`・自前配信を遅延読込）で Noto Sans JP・罫線・見出し濃紺・回収済は緑。行の高さは文字数から計算
 - 資料回収の**Excelから取込**（`openDocsXlsImport`／`parseDocsXlsx`／`parseDocsXlsItem`・PDF取込と同じ `docsImpModal` を `docsImp.src==='xls'` で使う）:
