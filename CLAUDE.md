@@ -431,6 +431,7 @@
   表示・保存の前に必ず `rteSanitize`（b/u と color・font-size の span と改行だけ残す・属性は捨てる）。書式の無い古いデータは従来どおり nl2br（`docHfHtml`）
 - 資料回収の案内文は上部（リストの前）・下部（リストの後）に加え**フッター**（`pfoot`/`pfootHtml`）。フッターは用紙の一番下に固定:
   `docPlaceFooter` が本文の高さを測り、本文＋フッターが入るA4の整数倍に高さを広げてから下端15mmに置く（複数ページなら最後のページの下端）
+- 資料回収の**一括PDF**（`generateDocsPDFs` で cids なし）は全員分を1つのPDF（顧問先ごとに改ページ・画質0.85）。個別PDFで複数選んだときは従来どおり1社1ファイルのZIP
 - 資料回収のExcel出力（`exportCustomDocs`）は**1行目に顧問先（コード・氏名・回収数）を横に並べ、2行目から顧問先ごとの資料（分類・資料名・詳細・期限・回収済）を縦に並べる**。
   ExcelJS（`loadExcelJS`・自前配信を遅延読込）で Noto Sans JP・罫線・見出し濃紺・回収済は緑。行の高さは文字数から計算
 - 資料回収の**Excelから取込**（`openDocsXlsImport`／`parseDocsXlsx`／`parseDocsXlsItem`・PDF取込と同じ `docsImpModal` を `docsImp.src==='xls'` で使う）:

@@ -3428,7 +3428,8 @@ function runDocsPickPdf(){ const ids=[...document.querySelectorAll('.docsPickC:c
   if(!ids.length){ toast('顧問先にチェックを付けてください','err'); return; }
   closeModal('docsPickModal'); generateDocsPDFs(docsPickTableId,ids); }
 /* cids を渡すとその顧問先だけ（個別PDF）、省略時はリスト全社（一括PDF）。
-   2社以上のときは1社1ファイルのPDFをZIPにまとめ、1回のダウンロードで渡す
+   一括PDFは全員分を1つのPDFにまとめる（顧問先ごとに新しいページから始まる・印刷しやすいように）。
+   個別PDFで2社以上選んだときは1社1ファイルのPDFをZIPにまとめ、1回のダウンロードで渡す
    （社数ぶんのダウンロードが連続すると、ブラウザに止められたり保存先が散らかるため）。 */
 async function generateDocsPDFs(id,cids){ const t=cTable('docs',id); let cs=resolveSel(t.sel);
   if(Array.isArray(cids)&&cids.length)cs=cs.filter(c=>cids.includes(c.id));
@@ -3437,12 +3438,21 @@ async function generateDocsPDFs(id,cids){ const t=cTable('docs',id); let cs=reso
   const { jsPDF }=window.jspdf;
   const safe=v=>String(v||'').replace(/[\\/:*?"<>|]/g,'_');
   const fileOf=c=>`${(c.code?c.code+'_':'')}${safe(c.name||'顧問先')}_資料回収.pdf`;
-  const makePdf=async c=>{ const el=buildDocHtml(t,c); document.body.appendChild(el); docPlaceFooter(el);
+  // 1社ぶんを pdf に足す（first=false なら新しいページから始める）
+  const addClient=async(pdf,c,first,q)=>{ const el=buildDocHtml(t,c); document.body.appendChild(el); docPlaceFooter(el);
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',windowWidth:794}); document.body.removeChild(el);
-    const img=canvas.toDataURL('image/jpeg',0.92); const pdf=new jsPDF('p','mm','a4'); const pw=210, ph=297; const iw=pw, ih=canvas.height*pw/canvas.width;
-    if(ih<=ph){ pdf.addImage(img,'JPEG',0,0,iw,ih); } else { let pos=0,rem=ih; while(rem>0){ pdf.addImage(img,'JPEG',0,pos,iw,ih); rem-=ph; if(rem>0.5){ pdf.addPage(); pos-=ph; } else rem=0; } }
-    return pdf; };
+    const img=canvas.toDataURL('image/jpeg',q||0.92); const pw=210, ph=297; const iw=pw, ih=canvas.height*pw/canvas.width;
+    if(!first)pdf.addPage();
+    if(ih<=ph){ pdf.addImage(img,'JPEG',0,0,iw,ih); } else { let pos=0,rem=ih; while(rem>0){ pdf.addImage(img,'JPEG',0,pos,iw,ih); rem-=ph; if(rem>0.5){ pdf.addPage(); pos-=ph; } else rem=0; } } };
+  const makePdf=async c=>{ const pdf=new jsPDF('p','mm','a4'); await addClient(pdf,c,true); return pdf; };
   try{
+    if(!(Array.isArray(cids)&&cids.length)&&cs.length>1){
+      // 一括PDF：全員分を1ファイルに。社数が多いと容量が大きくなるので画質を少しだけ下げる
+      toast(`PDFを作成しています…（0 / ${cs.length}社）`);
+      const pdf=new jsPDF('p','mm','a4');
+      for(let i=0;i<cs.length;i++){ await addClient(pdf,cs[i],i===0,0.85); toast(`PDFを作成しています…（${i+1} / ${cs.length}社）`); }
+      pdf.save(`${safe(t.title||'資料回収')}_${todayStr()}_全${cs.length}件.pdf`);
+      toast(`${cs.length}社分を1つのPDFにまとめました`,'ok'); return; }
     if(cs.length===1){ toast('PDFを作成しています…');
       (await makePdf(cs[0])).save(fileOf(cs[0])); toast('PDFを作成しました','ok'); return; }
     toast(`PDFを作成しています…（0 / ${cs.length}社）`);
