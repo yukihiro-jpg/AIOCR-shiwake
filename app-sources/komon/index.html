@@ -3447,10 +3447,10 @@ async function generateDocsPDFs(id,cids){ const t=cTable('docs',id); let cs=reso
   const makePdf=async c=>{ const pdf=new jsPDF('p','mm','a4'); await addClient(pdf,c,true); return pdf; };
   try{
     if(!(Array.isArray(cids)&&cids.length)&&cs.length>1){
-      // 一括PDF：全員分を1ファイルに。社数が多いと容量が大きくなるので画質を少しだけ下げる
+      // 一括PDF：全員分を1ファイルに（画質は個別PDFと同じ）
       toast(`PDFを作成しています…（0 / ${cs.length}社）`);
       const pdf=new jsPDF('p','mm','a4');
-      for(let i=0;i<cs.length;i++){ await addClient(pdf,cs[i],i===0,0.85); toast(`PDFを作成しています…（${i+1} / ${cs.length}社）`); }
+      for(let i=0;i<cs.length;i++){ await addClient(pdf,cs[i],i===0); toast(`PDFを作成しています…（${i+1} / ${cs.length}社）`); }
       pdf.save(`${safe(t.title||'資料回収')}_${todayStr()}_全${cs.length}件.pdf`);
       toast(`${cs.length}社分を1つのPDFにまとめました`,'ok'); return; }
     if(cs.length===1){ toast('PDFを作成しています…');
