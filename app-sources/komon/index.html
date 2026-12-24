@@ -226,10 +226,18 @@
   .memomark{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--amber);margin-left:5px;vertical-align:middle;}
   .cellmemo{margin-top:4px;font-size:11.5px;line-height:1.45;color:#5f4300;background:#fff8e1;border:1px solid #ffe6a0;border-radius:6px;padding:3px 6px;white-space:normal;text-align:left;max-width:200px;}
   #cellPop .memo-wrap{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;}
-  .rte-bar{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
-  .rte-bar button{padding:3px 9px;font-size:13px;min-width:30px;border:1px solid #c4c9d4;background:#fff;border-radius:6px;cursor:pointer}
-  .rte-bar select{padding:3px 6px;font-size:13px}
-  .rte-bar .sw{width:20px;height:20px;border-radius:4px;border:1px solid #999;padding:0;min-width:0}
+  .rte-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 12px;padding:10px 12px;background:#fff;
+    border:1px solid #dde2ea;border-radius:10px;position:sticky;top:-1px;z-index:2}
+  .rte-bar .rte-lbl{font-size:12px;color:#667085;margin-right:2px}
+  .rte-bar .rte-sep{width:1px;height:26px;background:#dde2ea}
+  .rte-bar button.rb{width:38px;height:38px;min-width:38px;padding:0;margin:0;border-radius:50%;border:1.5px solid #b8c0cc;background:#fff;
+    color:#1f2937;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:none}
+  .rte-bar button.rb:hover{border-color:#2563eb;background:#f0f5ff}
+  .rte-bar button.rb.sw{border:2px solid #fff;box-shadow:0 0 0 1.5px #b8c0cc}
+  .rte-bar button.rb.sw:hover{box-shadow:0 0 0 2px #2563eb}
+  .rte-bar label.rb-pick{width:38px;height:38px;border-radius:50%;border:1.5px dashed #b8c0cc;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;font-size:15px}
+  .rte-bar label.rb-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:none}
+  .rte-bar button.rb.txt{width:auto;border-radius:19px;padding:0 14px;font-size:13px}
   .rte{background:#f7f8fb;border:1px solid #c4c9d4;border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.8;max-height:260px;overflow:auto;white-space:normal;outline:none}
   .rte:focus{border-color:var(--primary,#2563eb);background:#fff}
   .rte:empty:before{content:attr(data-ph);color:#9aa3af}
@@ -723,13 +731,12 @@
       <label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="dt_env" style="width:auto"> 窓付き封筒（長3）に合わせて宛名を下げる</label>
       <div class="hint" style="margin-top:4px">OFF（既定）＝宛名を用紙の上のほうに置いて本文を詰めた見やすい体裁。ON＝三つ折りで長3封筒の窓に宛名が出る位置（本文は下がります）。</div>
       </div>
+    <div class="rte-bar" data-for="dt_header,dt_footer"></div>
     <div class="field full" style="margin-bottom:14px"><label>上部の案内文（資料リストの前）</label>
-      <div class="rte-bar" data-for="dt_header"></div>
       <div id="dt_header" class="rte" contenteditable="true" data-ph="例: 拝啓 時下ますますご清栄のこととお慶び申し上げます。下記の資料をご準備のうえご提出くださいますようお願い申し上げます。" style="min-height:110px"></div></div>
     <div class="field full"><label>下部の案内文（資料リストの後）</label>
-      <div class="rte-bar" data-for="dt_footer"></div>
       <div id="dt_footer" class="rte" contenteditable="true" data-ph="例: ご不明な点がございましたら担当者までお問い合わせください。　敬具" style="min-height:90px"></div></div>
-    <div class="hint" style="margin-top:6px">文字を選んでから上のボタンで <b>太字</b>・<u>下線</u>・色・大きさを変えられます。「書式を消す」で元に戻ります。</div>
+    <div class="hint" style="margin-top:6px">上部・下部どちらも、文字をドラッグして選んでから上のボタンを押すと <b>太字</b>・<u>下線</u>・色・大きさ（＋で大きく／−で小さく）を変えられます。「書式を消す」で元に戻ります。</div>
   </div>
   <div class="modal-foot"><button class="text" onclick="closeModal('docTplModal')">キャンセル</button><button class="primary" onclick="saveDocTemplate()">保存</button></div>
 </div></div>
@@ -3252,7 +3259,6 @@ let docTplTid=null;
 function docHeadFoot(t){ const tpl=data.docTemplate||{}; const src=(t&&t.header!=null)?t:tpl;
   return {header:src.header||'',footer:src.footer||'',headerHtml:src.headerHtml||'',footerHtml:src.footerHtml||''}; }
 function docHfHtml(text,html){ return html?rteSanitize(html):nl2br(text||''); }
-const RTE_SIZES=[['12px','小'],['14px','標準'],['17px','大'],['21px','特大']];
 const RTE_COLORS=['#111111','#c62828','#1565c0','#2e7d32','#e65100'];
 /** 書式つき案内文の無害化：使える書式は 太字・下線・文字色・文字の大きさ・改行だけ。
     それ以外のタグは中身の文字だけ残し、属性（onclick 等）は捨てる。連続する空白は &nbsp; にして
@@ -3282,29 +3288,46 @@ function rteSanitize(html){
     return out; };
   return walk(doc.body.firstChild).replace(/(<br>)+$/,''); }
 function rteText(el){ return (el.innerText||'').replace(/\u00a0/g,' ').replace(/\n+$/,''); }
-function rteInitBars(){ document.querySelectorAll('.rte-bar').forEach(bar=>{ if(bar.dataset.ready)return; bar.dataset.ready='1'; const id=bar.dataset.for;
-  bar.innerHTML=`<button type="button" data-cmd="bold" title="太字"><b>B</b></button><button type="button" data-cmd="underline" title="下線"><u>U</u></button>`
-    +RTE_COLORS.map(c=>`<button type="button" class="sw" data-color="${c}" title="文字色" style="background:${c}"></button>`).join('')
-    +`<input type="color" title="ほかの色" value="#c62828" style="width:28px;height:24px;padding:0;border:none;background:none">`
-    +`<select title="文字の大きさ"><option value="">大きさ</option>${RTE_SIZES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>`
-    +`<button type="button" data-cmd="removeFormat" title="選んだ文字の書式を消す">書式を消す</button>`;
-  const ed=()=>document.getElementById(id);
-  // 選択範囲は編集欄にフォーカスがある間だけ覚える（大きさの欄などへ移った瞬間の空の選択で上書きしない）
-  let saved=null; const keep=()=>{ if(document.activeElement!==ed())return; const sel=window.getSelection(); if(sel.rangeCount&&ed().contains(sel.anchorNode))saved=sel.getRangeAt(0).cloneRange(); };
-  const restore=()=>{ ed().focus(); if(saved){ const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(saved); } };
+// 文字の大きさの段階（＋／−で1段ずつ。本文の標準は14px＝PDFの本文と同じ）
+const RTE_STEPS=[10,11,12,13,14,15,16,18,20,22,24,28,32];
+/** 書式ボタンは上部・下部の案内文で1つを共用する（最後に文字を選んだ欄に効く） */
+function rteInitBars(){ document.querySelectorAll('.rte-bar').forEach(bar=>{ if(bar.dataset.ready)return; bar.dataset.ready='1';
+  const ids=bar.dataset.for.split(',');
+  bar.innerHTML=`<span class="rte-lbl">書式</span><button type="button" class="rb" data-cmd="bold" title="太字"><b>B</b></button><button type="button" class="rb" data-cmd="underline" title="下線"><u>U</u></button>`
+    +`<span class="rte-sep"></span><button type="button" class="rb" data-size="1" title="文字を大きく" style="font-size:20px">＋</button><button type="button" class="rb" data-size="-1" title="文字を小さく" style="font-size:20px">−</button>`
+    +`<span class="rte-sep"></span>`+RTE_COLORS.map(c=>`<button type="button" class="rb sw" data-color="${c}" title="文字色" style="background:${c}"></button>`).join('')
+    +`<label class="rb-pick" title="ほかの色">🎨<input type="color" value="#c62828"></label>`
+    +`<span class="rte-sep"></span><button type="button" class="rb txt" data-cmd="removeFormat" title="選んだ文字の書式を消す">書式を消す</button>`;
+  const eds=()=>ids.map(i=>document.getElementById(i)).filter(Boolean);
+  // 選択範囲は編集欄にフォーカスがある間だけ覚える（ボタン等へ移った瞬間の空の選択で上書きしない）
+  let saved=null, cur=null;
+  const keep=()=>{ const ae=document.activeElement; if(!eds().includes(ae))return; const sel=window.getSelection();
+    if(sel.rangeCount&&ae.contains(sel.anchorNode)){ saved=sel.getRangeAt(0).cloneRange(); cur=ae; } };
+  const restore=()=>{ if(!cur)return false; cur.focus(); if(saved){ const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(saved); } return true; };
   document.addEventListener('selectionchange',keep);
-  bar.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',e=>{ e.preventDefault(); keep(); }));
-  bar.querySelectorAll('select,input').forEach(x=>{ x.addEventListener('mousedown',keep); x.addEventListener('focus',keep); });
-  bar.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; restore();
+  bar.querySelectorAll('button,label').forEach(b=>b.addEventListener('mousedown',e=>{ keep(); if(b.tagName==='BUTTON')e.preventDefault(); }));
+  const sizeAt=node=>{ const el=node&&(node.nodeType===1?node:node.parentElement); return el?parseFloat(getComputedStyle(el).fontSize)||14:14; };
+  const resize=dir=>{ const sel=window.getSelection(); if(!sel.rangeCount||sel.isCollapsed){ toast('大きさを変える文字をドラッグして選んでください','err'); return; }
+    const r=sel.getRangeAt(0); let n=r.startContainer;
+    if(n.nodeType===1)n=n.childNodes[r.startOffset]||n; else if(r.startOffset>=n.nodeValue.length&&n.nextSibling)n=n.nextSibling;
+    while(n&&n.nodeType===1&&n.firstChild&&!/^(BR)$/.test(n.firstChild.nodeName)&&n.firstChild.nodeType===1)n=n.firstChild;
+    const now=sizeAt(n); let i=RTE_STEPS.findIndex(v=>v>=now-0.5); if(i<0)i=RTE_STEPS.length-1;
+    if(RTE_STEPS[i]>now+0.5&&dir<0)i++; // 段階の間の大きさのときは近いほうへ
+    const ni=Math.max(0,Math.min(RTE_STEPS.length-1,i+dir)); const v=RTE_STEPS[ni]+'px';
+    // execCommand の fontSize は 1〜7 の段階しか付けられないので、いったん7で付けてから実際の大きさに置き換える
+    document.execCommand('fontSize',false,'7');
+    const made=[...cur.querySelectorAll('font[size="7"]')];
+    made.forEach(f=>{ f.removeAttribute('size'); f.style.fontSize=v; f.querySelectorAll('*').forEach(x=>{ if(x.style)x.style.fontSize=''; x.removeAttribute&&x.tagName==='FONT'&&x.removeAttribute('size'); }); });
+    // 続けて押せるように、大きさを変えた文字を選んだままにする
+    if(made.length){ const nr=document.createRange(); nr.setStartBefore(made[0]); nr.setEndAfter(made[made.length-1]); sel.removeAllRanges(); sel.addRange(nr); saved=nr.cloneRange(); } };
+  bar.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return;
+    if(!restore()){ toast('先に案内文の文字をドラッグして選んでください','err'); return; }
     document.execCommand('styleWithCSS',false,false);
     if(b.dataset.cmd)document.execCommand(b.dataset.cmd,false,null);
-    if(b.dataset.color)document.execCommand('foreColor',false,b.dataset.color); });
-  bar.querySelector('input[type=color]').addEventListener('input',e=>{ restore(); document.execCommand('styleWithCSS',false,false); document.execCommand('foreColor',false,e.target.value); });
-  bar.querySelector('select').addEventListener('change',e=>{ const v=e.target.value; e.target.value=''; if(!v)return; restore();
-    // execCommand の fontSize は 1〜7 の段階しか付けられないので、いったん7で付けてから実際の大きさに置き換える
-    document.execCommand('styleWithCSS',false,false); document.execCommand('fontSize',false,'7');
-    ed().querySelectorAll('font[size="7"]').forEach(f=>{ f.removeAttribute('size'); f.style.fontSize=v; }); });
-  ed().addEventListener('paste',e=>{ e.preventDefault(); const tx=(e.clipboardData||window.clipboardData).getData('text/plain'); document.execCommand('insertText',false,tx); });
+    if(b.dataset.color)document.execCommand('foreColor',false,b.dataset.color);
+    if(b.dataset.size)resize(+b.dataset.size); });
+  bar.querySelector('input[type=color]').addEventListener('input',e=>{ if(!restore())return; document.execCommand('styleWithCSS',false,false); document.execCommand('foreColor',false,e.target.value); });
+  eds().forEach(ed=>ed.addEventListener('paste',e=>{ e.preventDefault(); const tx=(e.clipboardData||window.clipboardData).getData('text/plain'); document.execCommand('insertText',false,tx); }));
 }); }
 function openDocTemplate(tid){ const tpl=data.docTemplate||{}; const af=tpl.addr||{zip:true,addr:true,name:true,rep:true};
   const t=tid?cTable('docs',tid):null; docTplTid=t?t.id:null; const hf=docHeadFoot(t);
